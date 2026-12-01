@@ -7891,25 +7891,11 @@ function ciEq(a,b){ return String(a==null?"":a).trim().toLowerCase()===String(b=
    de las filas que de verdad pertenecen al mercado filtrado — mismo resumenMarketMatches() ya usado en
    resumenKpis(), que compara `row.MARKET` directo (fiable) y solo cae al diccionario si a la fila
    de verdad le falta MARKET propio. */
-/* 2026-12-01, bug reportado por un usuario (Market Report PDF de San Luis Potosí): el mismo submercado
-   capturado con distinta capitalización/espacios ("Villa de Reyes" / "Villa De Reyes") salía 2 veces en el
-   checklist y en las tablas, y como los cálculos comparan sin distinguir mayúsculas (ciEq), cada renglón
-   sumaba los registros de AMBAS variantes (cifras duplicadas). Ahora se agrupa por nombre normalizado
-   (trim + minúsculas, la misma llave que ya usa resumenSubmarketFilter) y se muestra una sola vez: con la
-   escritura del catálogo de ubicación si existe, si no la variante más usada en los registros. */
-function resumenUniqueSubmarkets(matchFn){
-  const counts=new Map();
-  const add=v=>{ const name=String(v||"").trim(); if(!name) return; const k=name.toLowerCase();
-    if(!counts.has(k)) counts.set(k,new Map()); const m=counts.get(k); m.set(name,(m.get(name)||0)+1); };
-  (state.PROPIEDADES||[]).forEach(r=>{ if(r.SUBMARKET && matchFn(r,"PROPIEDADES")) add(r.SUBMARKET); });
-  (state.TRANSACCIONES||[]).forEach(r=>{ if(r.SUBMARKET && matchFn(r,"TRANSACCIONES")) add(r.SUBMARKET); });
-  const catalogName=new Map();
-  (cascadeCatalog||[]).forEach(row=>{ const n=String(row.SUBMARKET||"").trim(); if(n && !catalogName.has(n.toLowerCase())) catalogName.set(n.toLowerCase(),n); });
-  return [...counts].map(([k,m])=>catalogName.get(k)||[...m].sort((a,b)=>b[1]-a[1])[0][0])
-    .sort((a,b)=>a.localeCompare(b));
-}
 function resumenSubmarkets(){
-  return resumenUniqueSubmarkets(resumenMarketMatches);
+  const set=new Set();
+  (state.PROPIEDADES||[]).forEach(r=>{ if(r.SUBMARKET && resumenMarketMatches(r,"PROPIEDADES")) set.add(r.SUBMARKET); });
+  (state.TRANSACCIONES||[]).forEach(r=>{ if(r.SUBMARKET && resumenMarketMatches(r,"TRANSACCIONES")) set.add(r.SUBMARKET); });
+  return [...set].sort((a,b)=>a.localeCompare(b));
 }
 /* Mercado al que pertenece un submercado — usa el catálogo de ubicación si está cargado (fuente autoritativa),
    si no, lo deriva de los propios registros de PROPIEDADES (que sí traen MARKET y SUBMARKET juntos).
@@ -8022,7 +8008,10 @@ function resumenMarketMatches(row, ent){
    ofrecidas). Misma fuente que resumenSubmarkets() (PROPIEDADES/TRANSACCIONES), solo que esa SÍ aplica el
    filtro completo (para las filas reales de las tablas de desglose). */
 function resumenSubmarketOptions(){
-  return resumenUniqueSubmarkets(resumenMarketOnlyMatches);
+  const set=new Set();
+  (state.PROPIEDADES||[]).forEach(r=>{ if(r.SUBMARKET && resumenMarketOnlyMatches(r,"PROPIEDADES")) set.add(r.SUBMARKET); });
+  (state.TRANSACCIONES||[]).forEach(r=>{ if(r.SUBMARKET && resumenMarketOnlyMatches(r,"TRANSACCIONES")) set.add(r.SUBMARKET); });
+  return [...set].sort((a,b)=>a.localeCompare(b));
 }
 function resumenYearsAvailable(){
   const set=new Set();

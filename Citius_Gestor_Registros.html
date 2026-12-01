@@ -8828,7 +8828,7 @@ function renderResumenView(){
     ["Sublease", area(k.sublease),
       `Sum of "Available Area" for Properties with "Transaction Available" = "Sublease", "Market Status" = "Available", and "Classification" = "A" or "B".`],
     ["Total Availability", area(k.availability),
-      `Sum of "Available Inventory (Ready)" + "Under Construction". "Sublease" is not included.`],
+      `Sum of "Available Inventory (Ready)" + "Under Construction".`],
     ["Availability Rate", pct(k.availabilityRate),
       `"Total Availability" ÷ "Total Market (Class A and B)".`],
     [`Lease Transactions (${resumenYear})`, area(k.leaseTx),

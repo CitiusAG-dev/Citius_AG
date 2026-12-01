@@ -8103,7 +8103,9 @@ function resumenKpis(year, sm){
   // v8.15.x, pedido explícito del usuario: Sublease suma "Available Area" (antes "Leasable Area (GLA)") —
   // mismo cambio en resumenAvailabilityForSubmarket() para que dona/tablas sigan cuadrando con la tarjeta.
   const sublease=sumByPredicate(P,"AVAILABLE_AREA_VALUE", r=>ciEq(r.TRANSACTION_AVAILABLE,"Sublease")&&ciEq(r.MARKET_STATUS,"Available")&&(ciEq(r.CLASSIFICATION,"A")||ciEq(r.CLASSIFICATION,"B")));
-  const availability=inventory+underConstruction+sublease;
+  // 2026-12-01, pedido explícito del usuario: "Total Availability" ya NO suma Sublease (la tarjeta Sublease
+  // se sigue mostrando aparte). Mismo cambio en resumenAvailabilityForSubmarket() para que dona/tablas cuadren.
+  const availability=inventory+underConstruction;
   const availabilityRate=marketAB>0?availability/marketAB:0;
   const yearStart=`${year}-01-01`, yearEnd=`${year}-12-31`;
   const T=(state.TRANSACCIONES||[]).filter(r=>resumenMarketMatches(r,"TRANSACCIONES")&&inSm(r));
@@ -8124,7 +8126,7 @@ function resumenKpis(year, sm){
 /* v3.5x.x, bug real reportado por el usuario ("estoy comparando el KPI vs los datos y no da lo mismo"):
    la tabla "Availability" (abajo, sección "Available Inventory") sumaba TODAS las Properties con Market
    Status "Available" sin filtrar por Classification ni por Status/Sublease — una fórmula DISTINTA a la
-   tarjeta KPI "Total Availability" (inventory + underConstruction + sublease, con Classification A/B).
+   tarjeta KPI "Total Availability" (inventory + underConstruction, con Classification A/B; sin Sublease desde 2026-12-01).
    Se extrae esa fórmula UNA sola vez aquí (resumenAvailabilityForSubmarket) para que la tarjeta KPI
    (resumenKpis, a nivel Mercado completo), la dona (resumenAvailabilityBySubmarket) y la tabla "Availability"
    (availHtml) sumen EXACTAMENTE lo mismo, solo que a distintos niveles de desglose — sumar esta función
@@ -8151,8 +8153,8 @@ function resumenAvailabilityForSubmarket(sm, classPredicate){
   const isClass=classPredicate||(r=>ciEq(r.CLASSIFICATION,"A")||ciEq(r.CLASSIFICATION,"B"));
   const inv=sumByPredicate(state.PROPIEDADES,"AVAILABLE_AREA_VALUE", r=>ciEq(r.SUBMARKET,sm)&&resumenMarketMatches(r,"PROPIEDADES")&&isClass(r)&&ciEq(r.STATUS,"Ready")&&ciEq(r.MARKET_STATUS,"Available"));
   const uc=sumByPredicate(state.PROPIEDADES,"LEASABLE_AREA_GLA_VALUE", r=>ciEq(r.SUBMARKET,sm)&&resumenMarketMatches(r,"PROPIEDADES")&&isClass(r)&&ciEq(r.STATUS,"Under Construction")&&ciEq(r.MARKET_STATUS,"Available"));
-  const sub=sumByPredicate(state.PROPIEDADES,"AVAILABLE_AREA_VALUE", r=>ciEq(r.SUBMARKET,sm)&&resumenMarketMatches(r,"PROPIEDADES")&&isClass(r)&&ciEq(r.TRANSACTION_AVAILABLE,"Sublease")&&ciEq(r.MARKET_STATUS,"Available"));
-  return inv+uc+sub;
+  // 2026-12-01, pedido explícito del usuario: sin Sublease (igual que la tarjeta "Total Availability").
+  return inv+uc;
 }
 function resumenAvailabilityBySubmarket(){
   return resumenSubmarkets()
@@ -8826,7 +8828,7 @@ function renderResumenView(){
     ["Sublease", area(k.sublease),
       `Sum of "Available Area" for Properties with "Transaction Available" = "Sublease", "Market Status" = "Available", and "Classification" = "A" or "B".`],
     ["Total Availability", area(k.availability),
-      `Sum of "Available Inventory (Ready)" + "Under Construction" + "Sublease".`],
+      `Sum of "Available Inventory (Ready)" + "Under Construction". "Sublease" is not included.`],
     ["Availability Rate", pct(k.availabilityRate),
       `"Total Availability" ÷ "Total Market (Class A and B)".`],
     [`Lease Transactions (${resumenYear})`, area(k.leaseTx),
@@ -8890,9 +8892,9 @@ function renderResumenView(){
 
   // v3.5x.x, corregido (ver comentario de resumenAvailabilityForSubmarket): antes sumaba TODAS las
   // Properties con Market Status "Available" sin filtrar Classification/Status — ahora usa la MISMA
-  // fórmula que la tarjeta KPI "Total Availability" (inventory + underConstruction + sublease, A/B), así
+  // fórmula que la tarjeta KPI "Total Availability" (inventory + underConstruction, A/B), así
   // que sumando todos los submercados de esta tabla da exactamente ese mismo número.
-  const availHtml=resumenBreakdownTableHtml("Availability", `Same as "Total Availability" ("Available Inventory (Ready)" + "Under Construction" + "Sublease"), by Submarket.`,
+  const availHtml=resumenBreakdownTableHtml("Availability", `Same as "Total Availability" ("Available Inventory (Ready)" + "Under Construction"), by Submarket.`,
     [{key:"__avail__",label:`Available Area (${resumenAreaUnitLabel()})`}],
     (sm)=>resumenAvailabilityForSubmarket(sm), true, false);
   const availClassHtml=resumenBreakdownTableHtml("Class", `Same as "Availability", by "Classification" (Class A + Class B always add up to the "Availability" total).`,
@@ -8927,7 +8929,7 @@ function renderResumenView(){
     .filter(s=>resumenSubmarkets().some(sm=>availStatusComputeFn(sm,s)>0))
     .map(s=>({key:s,label:s}));
   if(resumenSubmarkets().some(sm=>availStatusComputeFn(sm,"__blank__")>0)) availStatusCategories.push({key:"__blank__",label:"No Status"});
-  const availStatusHtml=resumenBreakdownTableHtml("Status", `Sum of "Available Area" ("Leasable Area (GLA)" for "Under Construction") for Properties with "Classification" = "A" or "B" and "Market Status" = "Available", by "Status" (only the values from that field's list that have data; "No Status" flags Properties with that field left empty). Properties in "Sublease" can carry any "Status", so this Total doesn't match "Availability" — that part isn't broken down here.`,
+  const availStatusHtml=resumenBreakdownTableHtml("Status", `Sum of "Available Area" ("Leasable Area (GLA)" for "Under Construction") for Properties with "Classification" = "A" or "B" and "Market Status" = "Available", by "Status" (only the values from that field's list that have data; "No Status" flags Properties with that field left empty). Only "Ready" and "Under Construction" count toward "Availability", so other values make this Total differ from it.`,
     availStatusCategories, availStatusComputeFn, true);
   // v3.5x.x, corregido: faltaba el filtro A/B, y no había categoría para Properties sin generación
   // capturada — pedido explícito del usuario: se agrega "NA" (mismo valor de la lista GENERATION_BUILDING)

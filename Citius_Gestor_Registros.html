@@ -2894,7 +2894,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
               <span id="backupDirChip" style="padding:4px 10px;border-radius:20px;background:rgba(107,116,128,.15);color:var(--muted);font-size:12px">No folder linked</span>
             </div>
             <div class="path-note" id="backupDirPathNote"></div>
-            <p class="map-hint">Optional: a folder on this computer (outside OneDrive) where a copy of the data Excel is saved automatically every time it's saved to the linked file — a backup in case OneDrive fails to sync.</p>
+            <p class="map-hint">Optional: a folder on this computer (outside OneDrive) where a copy of the data Excel is saved automatically every time it's saved to the linked file — a backup in case OneDrive fails to sync. Also, on the first save of each day, a copy of the file as it was at the start of that day is kept in its "Daily Backups" subfolder (last 30 days).</p>
             <div class="settings-actions">
               <button class="btn ghost" id="chooseBackupDirBtn">Choose backup folder…</button>
               <button class="btn ghost" id="unlinkBackupDirBtn" disabled>Unlink</button>
@@ -19061,6 +19061,44 @@ async function writeLocalBackup(buf, fileName){
     await bw.write(buf); await bw.close();
   }catch(e){ toast("Local backup couldn't be saved: "+e.message,"err"); }
 }
+/* ==== Backup diario de inicio de día (pedido del usuario, 2026-12-14) ====
+   En el PRIMER guardado de cada día (por computadora), antes de sobrescribir el Excel vinculado, copia el
+   archivo TAL COMO ESTÁ EN DISCO en ese momento (o sea, como empezó el día) a la subcarpeta DAILY_BACKUP_SUBDIR
+   dentro de la carpeta de backup local, con nombre "<archivo>_AAAA-MM-DD.xlsx". Si el archivo de hoy ya existe
+   no hace nada, así que el resto de los guardados del día no lo tocan. Se conservan los últimos
+   DAILY_BACKUP_KEEP_DAYS días (por archivo) y los más viejos se borran. Igual que writeLocalBackup es
+   "best effort": si falla, solo avisa con un toast y el guardado principal sigue normal. */
+const DAILY_BACKUP_SUBDIR="Daily Backups";
+const DAILY_BACKUP_KEEP_DAYS=30;
+function localDateStamp(d){ const pad=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+async function ensureDailyBackup(diskFile){
+  if(!backupDirHandle || !diskFile) return;
+  try{
+    if(!(await ensurePermission(backupDirHandle,"readwrite"))) return;
+    const dir=await backupDirHandle.getDirectoryHandle(DAILY_BACKUP_SUBDIR,{create:true});
+    const dot=diskFile.name.lastIndexOf(".");
+    const base=dot>0 ? diskFile.name.slice(0,dot) : diskFile.name;
+    const ext=dot>0 ? diskFile.name.slice(dot) : ".xlsx";
+    const today=localDateStamp(new Date());
+    const name=`${base}_${today}${ext}`;
+    try{ await dir.getFileHandle(name,{create:false}); return; }catch(e){ if(e.name!=="NotFoundError") throw e; }
+    const fh=await dir.getFileHandle(name,{create:true});
+    const w=await fh.createWritable();
+    await w.write(await diskFile.arrayBuffer()); await w.close();
+    toast("Daily backup saved: "+DAILY_BACKUP_SUBDIR+"/"+name,"ok");
+    // Limpieza: borra copias diarias de ESTE archivo con más de DAILY_BACKUP_KEEP_DAYS días.
+    const cutoff=new Date(); cutoff.setDate(cutoff.getDate()-DAILY_BACKUP_KEEP_DAYS);
+    const cutoffStamp=localDateStamp(cutoff);
+    const prefix=base+"_";
+    const old=[];
+    for await (const [entryName, entry] of dir.entries()){
+      if(entry.kind!=="file" || !entryName.startsWith(prefix) || !entryName.endsWith(ext)) continue;
+      const stamp=entryName.slice(prefix.length, entryName.length-ext.length);
+      if(/^\d{4}-\d{2}-\d{2}$/.test(stamp) && stamp<cutoffStamp) old.push(entryName);
+    }
+    for(const n of old){ try{ await dir.removeEntry(n); }catch(e){} }
+  }catch(e){ toast("Daily backup couldn't be saved: "+e.message,"err"); }
+}
 /* ==== Gate obligatorio de backup antes de guardar/eliminar (pedido explícito del usuario, 2026-09-25) ====
    Solo aplica si hay un Excel vinculado (sin fileHandle no hay nada que respaldar) y el navegador soporta
    showDirectoryPicker -- si no lo soporta, esta protección simplemente no se puede ofrecer y no debe
@@ -20243,8 +20281,8 @@ async function writeToFile(){
   writing=true;
   let ok=false;
   try{
+    const onDisk=await fileHandle.getFile();
     if(lastKnownFileModTime!==null){
-      const onDisk=await fileHandle.getFile();
       if(onDisk.lastModified!==lastKnownFileModTime){
         const proceed=confirm("The file \""+fileHandle.name+"\" changed (someone else edited it, or has it open) since this system last read it.\n\nIf you save now, those external changes will be lost.\n\nSave anyway?");
         if(!proceed){
@@ -20257,6 +20295,7 @@ async function writeToFile(){
     // compression:true (pedido explícito del usuario por lentitud): sin comprimir el archivo crecía ~4x (36 MB vs
     // 9.6 MB con los datos reales) y escribirlo era ~2x más lento; también es menos que subir a OneDrive.
     const buf=XLSX.write(buildWorkbook(),{bookType:"xlsx",type:"array",compression:true});
+    await ensureDailyBackup(onDisk); // ANTES de sobrescribir: copia del archivo como empezó el día (solo 1er guardado del día)
     const w=await fileHandle.createWritable();
     await w.write(buf); await w.close();
     const written=await fileHandle.getFile();

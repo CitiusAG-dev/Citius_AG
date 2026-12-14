@@ -2479,7 +2479,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         <span class="nav-label">Settings</span>
         <span class="cfg-dot" id="cfgDot"></span>
       </button>
-      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.43.2</div>
+      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.44.0</div>
       <div class="fx-rate" id="fxRateLabel" onclick="selectConfigSection('fx')"></div>
     </nav>
   </aside>
@@ -5648,6 +5648,9 @@ function renderConfigSections(){
    con cada cambio que se sube (mismo hábito que ya existe de subir `.app-version` en el pie del menú) — no
    hay forma de generarla sola a partir de los comentarios, son audiencias/nivel de detalle distintos. */
 const RELEASE_NOTES=[
+  {version:"8.44.0", date:"2026-12-14", items:[
+    "Daily start-of-day backup: on the first save of each day (per computer), before the data Excel is overwritten, a copy of the file as it was at the start of the day is saved to the \"Daily Backups\" subfolder inside the Local Backup Folder, named \"<file>_YYYY-MM-DD.xlsx\". Later saves that day don't touch it, and copies older than 30 days are deleted automatically. If it can't be saved, only a warning is shown and the normal save goes through."
+  ]},
   {version:"8.43.2", date:"2026-12-01", items:[
     "Summary KPIs / Market Report (PDF): \"Total Availability\" no longer adds \"Sublease\" — it is now \"Available Inventory (Ready)\" + \"Under Construction\". The Availability rate, the availability donut and the Availability/Class/Generation tables update accordingly; the \"Sublease\" card is still shown on its own."
   ]},

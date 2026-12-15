@@ -9817,6 +9817,9 @@ function mktBuildTxDetailPage(){
 /* ==== Página 4: Available Inventory — resumen (matriz por Submercado + 4 donas) ==== */
 function mktBuildAvailSummaryPage(){
   const isAB=r=>ciEq(r.CLASSIFICATION,"A")||ciEq(r.CLASSIFICATION,"B");
+  // 2026-12-15, bug reportado por el usuario: Building Count (tabla y dona) contaba también edificios "Planned"
+  // (y sin Status). Ahora solo Ready + Under Construction, igual que la tabla Availability de esta hoja.
+  const isReadyOrUC=r=>ciEq(r.STATUS,"Ready")||ciEq(r.STATUS,"Under Construction");
   const availTable=mktMatrixTableHtml([{key:"__avail__",label:"Availability"}],
     (sm)=>resumenAvailabilityForSubmarket(sm), {isArea:true, unitSuffix:resumenAreaUnitLabel(), tableLabel:"Available Inventory", hideTotalRow:true});
   const classCategories=[{key:"A",label:"Class A"},{key:"B",label:"Class B"}];
@@ -9824,7 +9827,7 @@ function mktBuildAvailSummaryPage(){
     (sm,cls)=>resumenAvailabilityForSubmarket(sm, r=>ciEq(r.CLASSIFICATION,cls)), {isArea:true, unitSuffix:resumenAreaUnitLabel(), tableLabel:"Class"});
   const bucketCategories=RESUMEN_SIZE_BUCKETS.map(b=>({key:b,label:resumenSizeBucketLabel(b)}));
   const countTable=mktMatrixTableHtml(bucketCategories,
-    (sm,bucket)=>countByPredicate(state.PROPIEDADES, r=>ciEq(r.SUBMARKET,sm)&&resumenMarketMatches(r,"PROPIEDADES")&&isAB(r)&&ciEq(r.MARKET_STATUS,"Available")&&inSizeBucket(resumenAreaVal(areaValueInSF(r,"AVAILABLE_AREA_VALUE")),bucket)),
+    (sm,bucket)=>countByPredicate(state.PROPIEDADES, r=>ciEq(r.SUBMARKET,sm)&&resumenMarketMatches(r,"PROPIEDADES")&&isAB(r)&&isReadyOrUC(r)&&ciEq(r.MARKET_STATUS,"Available")&&inSizeBucket(resumenAreaVal(areaValueInSF(r,"AVAILABLE_AREA_VALUE")),bucket)),
     {tableLabel:"Building Count"});
   // Pedido explícito del usuario: "Planned" no va en la tabla Status de esta hoja (ni en su dona).
   const statusCategories=resumenFieldListValues("PROPIEDADES","STATUS").filter(s=>!ciEq(s,"Planned")).map(s=>({key:s,label:s}));
@@ -9837,7 +9840,7 @@ function mktBuildAvailSummaryPage(){
     (sm,gen)=>resumenAvailabilityForSubmarket(sm, r=>isAB(r)&&ciEq(r.BUILDING_GENERATION,gen)), {isArea:true, unitSuffix:resumenAreaUnitLabel(), tableLabel:"Generation", hideTotalRow:true});
   const P=(state.PROPIEDADES||[]).filter(r=>resumenMarketMatches(r,"PROPIEDADES")&&isAB(r)&&ciEq(r.MARKET_STATUS,"Available"));
   const classDonutData=classCategories.map(c=>({label:c.label, value:resumenSubmarkets().reduce((a,sm)=>a+resumenAvailabilityForSubmarket(sm, r=>ciEq(r.CLASSIFICATION,c.key)),0)}));
-  const countDonutData=bucketCategories.map(b=>({label:b.label, value:countByPredicate(P, r=>inSizeBucket(resumenAreaVal(areaValueInSF(r,"AVAILABLE_AREA_VALUE")),b.key))}));
+  const countDonutData=bucketCategories.map(b=>({label:b.label, value:countByPredicate(P, r=>isReadyOrUC(r)&&inSizeBucket(resumenAreaVal(areaValueInSF(r,"AVAILABLE_AREA_VALUE")),b.key))}));
   const statusDonutData=statusCategories.map(c=>({label:c.label, value:statusCategories.length?resumenSubmarkets().reduce((a,sm)=>a+statusComputeFn(sm,c.key),0):0}));
   const genDonutData=genCategories.map(c=>({label:c.label, value:resumenSubmarkets().reduce((a,sm)=>a+resumenAvailabilityForSubmarket(sm, r=>isAB(r)&&ciEq(r.BUILDING_GENERATION,c.key)),0)}));
   return `<div class="mkt-page">

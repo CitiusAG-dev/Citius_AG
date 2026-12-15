@@ -20730,6 +20730,14 @@ function odooBuildRow(ent, rec){
   // captura directo en Odoo después de validarlo.
   const blank=new Set();
   (ODOO_UNIT_PAIRS[ent]||[]).forEach(([v,u])=>{ if(!odooEmpty(val(v)) && odooEmpty(val(u))){ blank.add(v); warnings.push(`${fieldLabel(v)} "${val(v)}" has no unit (${fieldLabel(u)}) — goes empty to Odoo`); } });
+  // Nivel de certificación: depende de la certificación. Sin certificación, o si el nivel es de otra
+  // certificación (ej. LEED con "EDGE: …"), el nivel va vacío (el wizard escribiría en Notes o fallaría el archivo).
+  if(ent==="PROPIEDADES" && !odooEmpty(val("CERTIFICATION_LEVEL"))){
+    const cert=String(val("BUILDING_CERTIFICATION")).trim(), lvl=String(val("CERTIFICATION_LEVEL")).trim();
+    const pre=(lvl.match(/^([A-Za-z]+)\s*:/)||[])[1];
+    if(odooEmpty(cert)||/^(none|tbd)$/i.test(cert)){ blank.add("CERTIFICATION_LEVEL"); warnings.push(`${fieldLabel("CERTIFICATION_LEVEL")} "${lvl}" has no ${fieldLabel("BUILDING_CERTIFICATION")} — goes empty to Odoo`); }
+    else if(pre && pre.toLowerCase()!==cert.toLowerCase()){ blank.add("CERTIFICATION_LEVEL"); warnings.push(`${fieldLabel("CERTIFICATION_LEVEL")} "${lvl}" doesn't belong to ${fieldLabel("BUILDING_CERTIFICATION")} "${cert}" — goes empty to Odoo`); }
+  }
   const geo=(!odooEmpty(val("MARKET")) && !odooEmpty(val("SUBMARKET"))) ? odooGeoCodes(ent, rec) : null;
   if(geo && geo.err) errors.push(geo.err);
   if(!odooEmpty(val("DEVELOPER")) && odooEmpty(val("DEVELOPER_TYPE"))) warnings.push("Developer Type empty — Odoo would save it as Institutional (in review with the provider)");

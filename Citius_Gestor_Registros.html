@@ -3108,7 +3108,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       </div>
       <div class="tablewrap releasenotes-panel" id="configOdooSection" style="display:none">
         <h4>Odoo Migration</h4>
-        <p class="map-hint">Exports the records loaded in the Excel File, one market at a time, in the format the Odoo import wizard expects. Everything is validated first; the ZIP can only be downloaded when there are no errors. List values that are not valid options are not migrated (the cell goes empty); the Gestor keeps them.</p>
+        <p class="map-hint">Exports all the records loaded in Settings › Excel File (load one Excel per batch, e.g. one market), in the format the Odoo import wizard expects. Everything is validated first; the ZIP can only be downloaded when there are no errors. List values that are not valid options are not migrated (the cell goes empty); the Gestor keeps them.</p>
         <div id="odooSectionBody"></div>
       </div>
       <div class="tablewrap releasenotes-panel" id="configReleaseNotesSection" style="display:none">
@@ -20635,7 +20635,7 @@ const ODOO_IGNORED={PARKS:new Set(["ADMIN","PCT_COMPLETADO","LAST_MODIFIED","REG
 const ODOO_REQUIRED={PARKS:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"]};
 const ODOO_UNIT_PAIRS={PARKS:[["TOTAL_LAND_SIZE_VALUE","TOTAL_LAND_SIZE_UNIT"],["OCCUPIED_LAND_VALUE","OCCUPIED_LAND_UNIT"],["AVAILABLE_AREA_VALUE","AVAILABLE_AREA_UNIT"],["MINIMUM_DIVISIBLE_VALUE","MINIMUM_DIVISIBLE_UNIT"],["POWER_RIGHTS_ACQ_VALUE","POWER_RIGHTS_ACQ_UNIT"],["ASKING_SALE_PRICE_VALUE","ASKING_SALE_PRICE_UNIT"],["COMMON_AREA_MAINTENANCE_CAM_VALUE","COMMON_AREA_MAINTENANCE_CAM_UNIT"]]};
 const ODOO_NUMERIC={PARKS:new Set(["LATITUDE","LONGITUDE","YEAR_BUITL_DEVELOPED","TOTAL_LAND_SIZE_VALUE","OCCUPIED_LAND_VALUE","AVAILABLE_AREA_VALUE","BUILDING_OCCUPANCY_RATIO_COS","CONSTRUCTION_COEFFICIENT_CUS","LAND_ABSORPTION_COEFFICIENT_CAS","MINIMUM_DIVISIBLE_VALUE","INSTALLED_CAPACITY_TRANSFORMER_KVA","AVAILABLE_CAPACITY_RIGHTS_KVA","POWER_RIGHTS_ACQ_VALUE","WATER_SUPPLY_CAPACITY_LPS","ASKING_SALE_PRICE_VALUE","COMMON_AREA_MAINTENANCE_CAM_VALUE"])};
-let odooMigMarket="", odooMigMax=2000, odooMigResult=null;
+let odooMigMax=2000, odooMigResult=null;
 
 function odooNorm(v){ return String(v==null?"":v).normalize("NFD").replace(/[̀-ͯ]/g,"").trim().toLowerCase(); }
 function odooEmpty(v){ return v==null || String(v).trim()===""; }
@@ -20748,9 +20748,11 @@ function odooBuildRow(ent, rec){
   return {row, errors, warnings};
 }
 function odooValidate(){
-  const market=odooMigMarket;
+  // Se exporta TODO lo cargado en Settings › Excel File (un Excel por lote, p. ej. el de un mercado o una
+  // persona); ya no se filtra por mercado.
   const ent="PARKS";
-  const recs=(state[ent]||[]).filter(r=>odooNorm(r.MARKET)===odooNorm(market));
+  const recs=(state[ent]||[]).slice();
+  const market=odooSourceName();
   const items=[], seen=new Map();
   recs.forEach(rec=>{
     const b=odooBuildRow(ent, rec);
@@ -20800,7 +20802,7 @@ function odooZip(files){
 function odooFileSafe(s){ return String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,""); }
 function downloadOdooZip(){
   const res=odooMigResult;
-  if(!res||!res.items.length){ toast("Validate a market first","err"); return; }
+  if(!res||!res.items.length){ toast("Validate first","err"); return; }
   if(res.items.some(i=>i.errors.length)){ toast("Fix the errors before downloading","err"); return; }
   const max=Math.max(1, Math.min(2000, parseInt(odooMigMax,10)||2000));
   const mk=odooFileSafe(res.market), files=[], readme=[];
@@ -20827,17 +20829,16 @@ function downloadOdooZip(){
   setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
   toast(`Downloaded ${a.download} — ${files.length-1} file(s)`,"ok");
 }
-function odooSetMarket(v){ odooMigMarket=v; odooMigResult=null; renderOdooSection(); }
+function odooSourceName(){ const n=(typeof fileHandle!=="undefined"&&fileHandle&&fileHandle.name)||"Excel"; return n.replace(/\.xlsx?$/i,""); }
 function renderOdooSection(){
   const el=document.getElementById("odooSectionBody");
   if(!el) return;
-  const markets=odooMarketsAvailable();
-  if(odooMigMarket && !markets.some(m=>odooNorm(m)===odooNorm(odooMigMarket))) odooMigMarket="";
-  const res=odooMigResult && odooNorm(odooMigResult.market)===odooNorm(odooMigMarket) ? odooMigResult : null;
-  let h=`<div class="odoo-mig-controls">
-    <label>Market <select onchange="odooSetMarket(this.value)"><option value="">— Select —</option>${markets.map(m=>`<option ${m===odooMigMarket?"selected":""}>${escapeHtml(m)}</option>`).join("")}</select></label>
+  const nParks=(state.PARKS||[]).length, markets=odooMarketsAvailable();
+  const res=odooMigResult && odooMigResult.market===odooSourceName() ? odooMigResult : null;
+  let h=`<p style="margin:0 0 10px"><b>Source:</b> ${escapeHtml(odooSourceName())} · ${nParks} parks${markets.length?` · Markets: ${escapeHtml(markets.join(", "))}`:""}</p>
+  <div class="odoo-mig-controls">
     <label>Max records per file <input type="number" min="1" max="2000" value="${odooMigMax}" onchange="odooMigMax=this.value"></label>
-    <button type="button" class="btn ghost" ${odooMigMarket?"":"disabled"} onclick="odooValidate()">Validate</button>
+    <button type="button" class="btn ghost" ${nParks?"":"disabled"} onclick="odooValidate()">Validate</button>
     <button type="button" class="btn" ${res&&res.items.length&&!res.items.some(i=>i.errors.length)?"":"disabled"} onclick="downloadOdooZip()">Download ZIP</button>
   </div>
   <p class="map-hint">Stage 1: Industrial Parks. Buildings and Transactions will be added next (load order: Parks → Buildings → Transactions).</p>`;

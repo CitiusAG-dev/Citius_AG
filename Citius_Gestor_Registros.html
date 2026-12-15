@@ -20633,6 +20633,11 @@ const ODOO_STAGES=[
 // Valores por defecto cuando el Gestor no tiene dato (decisión de Jorge, 2026-12-15): una nave sin nombre
 // se migra como "Spec" (Odoo exige el nombre y una sola nave sin él tumba todo el archivo).
 const ODOO_DEFAULTS={PROPIEDADES:{PROPERTY_NAME:"Spec"}};
+// Parque "dummy" para las naves que no están en ningún parque (decisión de Jorge, 2026-12-15): un solo parque
+// "Stand Alone" con Mapping Code 0 y ubicación Other. Las naves con ID_PARK 0 se ligan a él por su Mapping Code
+// (aunque el nombre venga mal escrito). Si el Excel cargado no trae un parque con código 0, el exportador lo
+// agrega al archivo de parques.
+const ODOO_STAND_ALONE_PARK={MAPPING_CODE:"0",PROPERTY_NAME:"Stand Alone",PROPERTY_TYPE:"Industrial",REGION:"Other",STATE:"Other",MARKET:"Other",SUBMARKET:"Other"};
 // El wizard solo enlaza UN valor en estos campos múltiples.
 const ODOO_SINGLE_VALUE_FIELDS={PARKS:{SECURITY:1,AMENITIES:1},PROPIEDADES:{SUPPORT_ROOMS:1,FIRE_PROTECTION_SYSTEM:1,HVAC_SYSTEM:1,SPRINKLERS:1}};
 const ODOO_DEVELOPER_TYPE={"institutional":"institutional","non-institutional (regional)":"regional_non_institutional","non-institutional (local/family)":"local_non_institutional"};
@@ -20729,6 +20734,8 @@ function odooBuildRow(ent, rec){
       return d;
     }
     const f=fcfg[h];
+    // Códigos como texto: el wizard trata un 0 numérico como vacío (ID_PARK 0 = parque "Stand Alone").
+    if(h==="MAPPING_CODE"||h==="ID_PARK") return String(v).trim();
     if(h==="MARKET") return geo&&geo.market||"";
     if(h==="SUBMARKET") return geo&&geo.submarket||"";
     if(h==="STATE"){ const a=ODOO_STATE_ALIASES[odooNorm(v)]; return a||String(v).trim(); }
@@ -20774,10 +20781,17 @@ function odooValidate(){
   const items=[];
   ODOO_STAGES.forEach(({ent})=>{
     const seen=new Map();
-    (state[ent]||[]).forEach(rec=>{
+    let recs=(state[ent]||[]).slice();
+    if(ent==="PARKS"){
+      const needs=(state.PROPIEDADES||[]).some(r=>String(odooRawValue("PROPIEDADES",r,"ID_PARK")).trim()==="0");
+      const has=recs.some(r=>String(odooRawValue("PARKS",r,"MAPPING_CODE")).trim()==="0");
+      if(needs && !has) recs=[Object.assign({__standAlone:true},ODOO_STAND_ALONE_PARK)].concat(recs);
+    }
+    recs.forEach(rec=>{
       const b=odooBuildRow(ent, rec);
       const code=String(odooRawValue(ent,rec,"MAPPING_CODE")).trim();
       if(code){ if(seen.has(code)) b.errors.push(`Mapping Code ${code} is duplicated`); seen.set(code,1); }
+      if(rec.__standAlone) b.warnings.push(`Added by the exporter: park "Stand Alone" (Mapping Code 0) for the buildings that are not in a park — in Odoo, State "Other", Market/Submarket "Other" (MER_00031 / SUB_00001) must exist (provider)`);
       const nm=odooRawValue(ent,rec,"PROPERTY_NAME");
       items.push({ent, rec, code, name:odooEmpty(nm)?((ODOO_DEFAULTS[ent]||{}).PROPERTY_NAME||""):nm, ...b});
     });

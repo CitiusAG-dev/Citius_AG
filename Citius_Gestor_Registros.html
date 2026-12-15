@@ -20624,7 +20624,17 @@ const ODOO_CATALOG_FIELDS={
   PARKS:{PROPERTY_TYPE:1,TRANSACTION_AVAILABLE:1,ZONING_LAND_USE:1,INFRAESTRUCTURE_STATUS:1,SECURITY:1,AMENITIES:1,PARK_FIRE_PROTECTION_SYSTEM:1,NATURAL_GAS_SOURCE:1}
 };
 // El wizard solo enlaza UN valor en estos campos múltiples.
-const ODOO_SINGLE_VALUE_FIELDS={PARKS:{SECURITY:1,AMENITIES:1}};
+ODOO_CATALOG_FIELDS.PROPIEDADES={TRANSACTION_AVAILABLE:1,PROPERTY_TYPE:1,ZONING_LAND_USE:1,BUILDING_CERTIFICATION:1,CERTIFICATION_LEVEL:1,EXTERIOR_WALL_TYPE:1,FLOOR_REINFORCEMENT:1,ROOF_TYPE:1,INSULATION_TYPE:1,SKYLIGHTS_TYPE:1,LIGHTING_TYPE:1,FIRE_PROTECTION_SYSTEM:1,SPRINKLERS:1,HVAC_SYSTEM:1,SUPPORT_ROOMS:1,NATURAL_GAS_SOURCE:1};
+// Etapas en orden de carga (Parques → Naves → Transacciones).
+const ODOO_STAGES=[
+  {ent:"PARKS", label:"PARKS", title:"Industrial Parks", menu:"Properties > Park > ⚙ > Import Parks"},
+  {ent:"PROPIEDADES", label:"BUILDINGS", title:"Industrial Buildings", menu:"Properties > Industrial Building > ⚙ > Import Industrial Buildings"}
+];
+// Valores por defecto cuando el Gestor no tiene dato (decisión de Jorge, 2026-12-15): una nave sin nombre
+// se migra como "Spec" (Odoo exige el nombre y una sola nave sin él tumba todo el archivo).
+const ODOO_DEFAULTS={PROPIEDADES:{PROPERTY_NAME:"Spec"}};
+// El wizard solo enlaza UN valor en estos campos múltiples.
+const ODOO_SINGLE_VALUE_FIELDS={PARKS:{SECURITY:1,AMENITIES:1},PROPIEDADES:{SUPPORT_ROOMS:1,FIRE_PROTECTION_SYSTEM:1,HVAC_SYSTEM:1,SPRINKLERS:1}};
 const ODOO_DEVELOPER_TYPE={"institutional":"institutional","non-institutional (regional)":"regional_non_institutional","non-institutional (local/family)":"local_non_institutional"};
 // Nombres de estado del catálogo que Odoo no reconoce (Odoo busca res.country.state por nombre).
 const ODOO_STATE_ALIASES={"estado mexico":"México","cd mexico":"Ciudad de México"};
@@ -20632,9 +20642,14 @@ const ODOO_STATE_ALIASES={"estado mexico":"México","cd mexico":"Ciudad de Méxi
 // Columnas que van vacías: las que el wizard ignora, y NUM_BUILDINGS_IN_PARK/AVAILABLE_BUILDINGS, que Odoo
 // calcula solo a partir de las naves ligadas al parque (industrial_park.py, _compute_building_counts).
 const ODOO_IGNORED={PARKS:new Set(["ADMIN","PCT_COMPLETADO","LAST_MODIFIED","REGION_ID","STATE_ID","MARKET_ID","SUBMARKET_ID","NUM_BUILDINGS_IN_PARK","AVAILABLE_BUILDINGS"])};
-const ODOO_REQUIRED={PARKS:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"]};
+ODOO_IGNORED.PROPIEDADES=new Set(["ADMIN","PCT_COMPLETADO","LAST_MODIFIED","REGION_ID","STATE_ID","MARKET_ID","SUBMARKET_ID"]);
+const ODOO_REQUIRED={PARKS:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"],PROPIEDADES:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"]};
 const ODOO_UNIT_PAIRS={PARKS:[["TOTAL_LAND_SIZE_VALUE","TOTAL_LAND_SIZE_UNIT"],["OCCUPIED_LAND_VALUE","OCCUPIED_LAND_UNIT"],["AVAILABLE_AREA_VALUE","AVAILABLE_AREA_UNIT"],["MINIMUM_DIVISIBLE_VALUE","MINIMUM_DIVISIBLE_UNIT"],["POWER_RIGHTS_ACQ_VALUE","POWER_RIGHTS_ACQ_UNIT"],["ASKING_SALE_PRICE_VALUE","ASKING_SALE_PRICE_UNIT"],["COMMON_AREA_MAINTENANCE_CAM_VALUE","COMMON_AREA_MAINTENANCE_CAM_UNIT"]]};
 const ODOO_NUMERIC={PARKS:new Set(["LATITUDE","LONGITUDE","YEAR_BUITL_DEVELOPED","TOTAL_LAND_SIZE_VALUE","OCCUPIED_LAND_VALUE","AVAILABLE_AREA_VALUE","BUILDING_OCCUPANCY_RATIO_COS","CONSTRUCTION_COEFFICIENT_CUS","LAND_ABSORPTION_COEFFICIENT_CAS","MINIMUM_DIVISIBLE_VALUE","INSTALLED_CAPACITY_TRANSFORMER_KVA","AVAILABLE_CAPACITY_RIGHTS_KVA","POWER_RIGHTS_ACQ_VALUE","WATER_SUPPLY_CAPACITY_LPS","ASKING_SALE_PRICE_VALUE","COMMON_AREA_MAINTENANCE_CAM_VALUE"])};
+// Naves: pares valor/unidad = todo X_VALUE con su X_UNIT en la plantilla; numéricos = los *_VALUE más los demás
+// campos que el wizard convierte con float()/int().
+ODOO_UNIT_PAIRS.PROPIEDADES=ODOO_TEMPLATE_HEADERS.PROPIEDADES.filter(h=>/_VALUE$/.test(h)&&ODOO_TEMPLATE_HEADERS.PROPIEDADES.includes(h.replace(/_VALUE$/,"_UNIT"))).map(h=>[h,h.replace(/_VALUE$/,"_UNIT")]);
+ODOO_NUMERIC.PROPIEDADES=new Set(ODOO_TEMPLATE_HEADERS.PROPIEDADES.filter(h=>/_VALUE$/.test(h)).concat(["LATITUDE","LONGITUDE","YEAR_BUITL_DEVELOPED","BUILDING_OCCUPANCY_RATIO_COS","CONSTRUCTION_COEFFICIENT_CUS","LAND_ABSORPTION_COEFFICIENT_CAS","OFFICE_AREA_PCT","SKYLIGHTS_PCT","FLOOR_LOAD_CAPACITY_TON_M2","VENTILATION_CPH","DOCK_DOORS","KNOCKOUT_DOORS","DRIVE_IN_DOORS_RAMPS","INSTALLED_CAPACITY_TRANSFORMER_KVA","AVAILABLE_CAPACITY_RIGHTS_KVA","CAR_PARKING_SPACES","DROP_LOTS","CISTERN_M3","OVERHEAD_CRANE_TON","WATER_SUPPLY_CAPACITY_LPS","NATURAL_GAS_PIPELINE_IN"]));
 let odooMigMax=2000, odooMigResult=null;
 
 function odooNorm(v){ return String(v==null?"":v).normalize("NFD").replace(/[̀-ͯ]/g,"").trim().toLowerCase(); }
@@ -20667,7 +20682,7 @@ function odooGeoCodes(ent, rec){
 }
 function odooMarketsAvailable(){
   const set=new Map();
-  (state.PARKS||[]).forEach(r=>{ const m=String(r.MARKET||"").trim(); if(m) set.set(odooNorm(m), m); });
+  ODOO_STAGES.forEach(st=>(state[st.ent]||[]).forEach(r=>{ const m=String(r.MARKET||"").trim(); if(m) set.set(odooNorm(m), m); }));
   return [...set.values()].sort((a,b)=>a.localeCompare(b));
 }
 /* Valida y convierte un registro → {row (array en orden de la plantilla), errors[], warnings[]} */
@@ -20690,7 +20705,9 @@ function odooBuildRow(ent, rec){
   const headers=ODOO_TEMPLATE_HEADERS[ent];
   const errors=[], warnings=[];
   const fcfg={}; fields(ent).forEach(f=>fcfg[f.key]=f);
-  const val=k=>odooRawValue(ent, rec, k);
+  const defs=ODOO_DEFAULTS[ent]||{};
+  const val=k=>{ const v=odooRawValue(ent, rec, k); return (odooEmpty(v) && defs[k]!==undefined) ? defs[k] : v; };
+  Object.keys(defs).forEach(k=>{ if(odooEmpty(odooRawValue(ent, rec, k))) warnings.push(`${fieldLabel(k, ent)} empty — goes to Odoo as "${defs[k]}"`); });
   (ODOO_REQUIRED[ent]||[]).forEach(k=>{ if(odooEmpty(val(k))) errors.push(`${fieldLabel(k)} is required by Odoo`); });
   // Valor sin unidad: no se infiere la unidad (Odoo pondría m2 por defecto). El valor va vacío y se
   // captura directo en Odoo después de validarlo.
@@ -20750,15 +20767,17 @@ function odooBuildRow(ent, rec){
 function odooValidate(){
   // Se exporta TODO lo cargado en Settings › Excel File (un Excel por lote, p. ej. el de un mercado o una
   // persona); ya no se filtra por mercado.
-  const ent="PARKS";
-  const recs=(state[ent]||[]).slice();
   const market=odooSourceName();
-  const items=[], seen=new Map();
-  recs.forEach(rec=>{
-    const b=odooBuildRow(ent, rec);
-    const code=String(odooRawValue(ent,rec,"MAPPING_CODE")).trim();
-    if(code){ if(seen.has(code)) b.errors.push(`Mapping Code ${code} is duplicated`); seen.set(code,1); }
-    items.push({ent, rec, code, name:odooRawValue(ent,rec,"PROPERTY_NAME"), ...b});
+  const items=[];
+  ODOO_STAGES.forEach(({ent})=>{
+    const seen=new Map();
+    (state[ent]||[]).forEach(rec=>{
+      const b=odooBuildRow(ent, rec);
+      const code=String(odooRawValue(ent,rec,"MAPPING_CODE")).trim();
+      if(code){ if(seen.has(code)) b.errors.push(`Mapping Code ${code} is duplicated`); seen.set(code,1); }
+      const nm=odooRawValue(ent,rec,"PROPERTY_NAME");
+      items.push({ent, rec, code, name:odooEmpty(nm)?((ODOO_DEFAULTS[ent]||{}).PROPERTY_NAME||""):nm, ...b});
+    });
   });
   odooMigResult={market, items, at:new Date()};
   renderOdooSection();
@@ -20806,7 +20825,7 @@ function downloadOdooZip(){
   if(res.items.some(i=>i.errors.length)){ toast("Fix the errors before downloading","err"); return; }
   const max=Math.max(1, Math.min(2000, parseInt(odooMigMax,10)||2000));
   const mk=odooFileSafe(res.market), files=[], readme=[];
-  const steps=[{ent:"PARKS", label:"PARKS", menu:"Properties > Park > ⚙ > Import Parks"}];
+  const steps=ODOO_STAGES;
   let n=0;
   steps.forEach(st=>{
     const rows=res.items.filter(i=>i.ent===st.ent).map(i=>i.row);
@@ -20833,33 +20852,35 @@ function odooSourceName(){ const n=(typeof fileHandle!=="undefined"&&fileHandle&
 function renderOdooSection(){
   const el=document.getElementById("odooSectionBody");
   if(!el) return;
-  const nParks=(state.PARKS||[]).length, markets=odooMarketsAvailable();
+  const counts=ODOO_STAGES.map(st=>[st,(state[st.ent]||[]).length]), nParks=counts.reduce((t,[,n])=>t+n,0), markets=odooMarketsAvailable();
   const res=odooMigResult && odooMigResult.market===odooSourceName() ? odooMigResult : null;
-  let h=`<p style="margin:0 0 10px"><b>Source:</b> ${escapeHtml(odooSourceName())} · ${nParks} parks${markets.length?` · Markets: ${escapeHtml(markets.join(", "))}`:""}</p>
+  let h=`<p style="margin:0 0 10px"><b>Source:</b> ${escapeHtml(odooSourceName())} · ${counts.map(([st,n])=>`${n} ${escapeHtml(st.title.toLowerCase())}`).join(" · ")}${markets.length?` · Markets: ${escapeHtml(markets.join(", "))}`:""}</p>
   <div class="odoo-mig-controls">
     <label>Max records per file <input type="number" min="1" max="2000" value="${odooMigMax}" onchange="odooMigMax=this.value"></label>
     <button type="button" class="btn ghost" ${nParks?"":"disabled"} onclick="odooValidate()">Validate</button>
     <button type="button" class="btn" ${res&&res.items.length&&!res.items.some(i=>i.errors.length)?"":"disabled"} onclick="downloadOdooZip()">Download ZIP</button>
   </div>
-  <p class="map-hint">Stage 1: Industrial Parks. Buildings and Transactions will be added next (load order: Parks → Buildings → Transactions).</p>`;
+  <p class="map-hint">Includes Industrial Parks and Industrial Buildings, in load order (Parks → Buildings). Transactions will be added next.</p>`;
   if(res){
     const err=res.items.filter(i=>i.errors.length);
-    const group=key=>{ const m=new Map(); res.items.forEach(i=>i[key].forEach(x=>{ const k=x.replace(/"[^"]*"/g,'"…"'); m.set(k,(m.get(k)||0)+1); })); return [...m.entries()].sort((a,b)=>b[1]-a[1]); };
-    h+=`<p><b>Industrial Parks:</b> ${res.items.length} records · <span style="color:var(--red)">${err.length} with errors</span> · ${res.items.length-err.length} ready</p>`;
+    const ttl=e=>(ODOO_STAGES.find(s=>s.ent===e)||{}).title||e;
+    const group=key=>{ const m=new Map(); res.items.forEach(i=>i[key].forEach(x=>{ const k=`${ttl(i.ent)} · `+x.replace(/"[^"]*"/g,'"…"'); m.set(k,(m.get(k)||0)+1); })); return [...m.entries()].sort((a,b)=>b[1]-a[1]); };
+    ODOO_STAGES.forEach(st=>{ const it=res.items.filter(i=>i.ent===st.ent), e=it.filter(i=>i.errors.length).length;
+      h+=`<p style="margin:4px 0"><b>${escapeHtml(st.title)}:</b> ${it.length} records · <span style="color:var(--red)">${e} with errors</span> · ${it.length-e} ready</p>`; });
     const ge=group("errors"), gw=group("warnings");
     if(ge.length) h+=`<p class="map-hint" style="margin-top:10px"><b style="color:var(--red)">Errors (block the download)</b></p><ul class="map-hint">${ge.map(([k,c])=>`<li>${escapeHtml(k)} — ${c}</li>`).join("")}</ul>`;
     if(gw.length) h+=`<p class="map-hint" style="margin-top:10px"><b>Warnings (don't block)</b></p><ul class="map-hint">${gw.map(([k,c])=>`<li>${escapeHtml(k)} — ${c}</li>`).join("")}</ul>`;
     if(err.length){
-      h+=`<table class="odoo-mig-table"><thead><tr><th>Mapping Code</th><th>Property Name</th><th>What to fix</th></tr></thead><tbody>`+
-        err.map(i=>`<tr><td>${escapeHtml(String(i.code||"—"))}</td><td>${escapeHtml(String(i.name||"—"))}</td><td style="color:var(--red)">${i.errors.map(escapeHtml).join("<br>")}</td></tr>`).join("")+
+      h+=`<table class="odoo-mig-table"><thead><tr><th>Type</th><th>Mapping Code</th><th>Property Name</th><th>What to fix</th></tr></thead><tbody>`+
+        err.map(i=>`<tr><td>${escapeHtml(ttl(i.ent))}</td><td>${escapeHtml(String(i.code||"—"))}</td><td>${escapeHtml(String(i.name||"—"))}</td><td style="color:var(--red)">${i.errors.map(escapeHtml).join("<br>")}</td></tr>`).join("")+
         `</tbody></table>`;
     }
     // Registros con valores fuera de lista: el dato se queda en el Gestor, pero no llega a Odoo.
     const lost=res.items.map(i=>({i, w:i.warnings.filter(x=>/goes empty to Odoo/.test(x))})).filter(x=>x.w.length);
     if(lost.length){
       h+=`<p class="map-hint" style="margin-top:14px"><b>Values that won't be migrated</b> — ${lost.length} records (the value stays in the Gestor; fix it here to migrate it)</p>`+
-        `<table class="odoo-mig-table"><thead><tr><th>Mapping Code</th><th>Property Name</th><th>Goes empty to Odoo</th></tr></thead><tbody>`+
-        lost.map(({i,w})=>`<tr><td>${escapeHtml(String(i.code||"—"))}</td><td>${escapeHtml(String(i.name||"—"))}</td><td>${w.map(x=>escapeHtml(x.replace(/ — goes empty to Odoo$/,""))).join("<br>")}</td></tr>`).join("")+
+        `<table class="odoo-mig-table"><thead><tr><th>Type</th><th>Mapping Code</th><th>Property Name</th><th>Goes empty to Odoo</th></tr></thead><tbody>`+
+        lost.map(({i,w})=>`<tr><td>${escapeHtml(ttl(i.ent))}</td><td>${escapeHtml(String(i.code||"—"))}</td><td>${escapeHtml(String(i.name||"—"))}</td><td>${w.map(x=>escapeHtml(x.replace(/ — goes empty to Odoo$/,""))).join("<br>")}</td></tr>`).join("")+
         `</tbody></table>`;
     }
   }

@@ -20711,7 +20711,22 @@ function odooBuildRow(ent, rec){
   const errors=[], warnings=[];
   const fcfg={}; fields(ent).forEach(f=>fcfg[f.key]=f);
   const defs=ODOO_DEFAULTS[ent]||{};
-  const val=k=>{ const v=odooRawValue(ent, rec, k); return (odooEmpty(v) && defs[k]!==undefined) ? defs[k] : v; };
+  // Parque de la nave (decisión de Jorge, 2026-12-15): la carga de naves NUNCA crea parques. Se manda solo
+  // ID_PARK y PARK_NAME va vacío (el wizard crea un parque si no encuentra el ID y trae nombre). Si la nave no
+  // tiene ID pero su nombre coincide con UN solo parque del Excel, se manda el ID de ese parque.
+  const ovr={};
+  if(ent==="PROPIEDADES"){
+    const idx=odooParkIndex||{codes:new Set(),byName:new Map()};
+    let idp=String(odooRawValue(ent,rec,"ID_PARK")).trim();
+    const pn=String(odooRawValue(ent,rec,"PARK_NAME")).trim();
+    if(!idp && pn){
+      const m=idx.byName.get(pn.toLowerCase())||[];
+      if(m.length===1){ idp=m[0]; warnings.push(`Park "${pn}" has no ID — linked by name to park ${idp}`); }
+      else warnings.push(`Park "${pn}" has no ID${m.length>1?` and ${m.length} parks have that name`:" and isn't in this Excel's parks"} — goes without park to Odoo`);
+    } else if(idp && !idx.codes.has(idp)) warnings.push(`Park ID ${idp}${pn?` ("${pn}")`:""} isn't in this Excel's parks — if it isn't already in Odoo, the building goes without park`);
+    ovr.ID_PARK=idp; ovr.PARK_NAME="";
+  }
+  const val=k=>{ if(k in ovr) return ovr[k]; const v=odooRawValue(ent, rec, k); return (odooEmpty(v) && defs[k]!==undefined) ? defs[k] : v; };
   Object.keys(defs).forEach(k=>{ if(odooEmpty(odooRawValue(ent, rec, k))) warnings.push(`${fieldLabel(k, ent)} empty — goes to Odoo as "${defs[k]}"`); });
   (ODOO_REQUIRED[ent]||[]).forEach(k=>{ if(odooEmpty(val(k))) errors.push(`${fieldLabel(k)} is required by Odoo`); });
   // Valor sin unidad: no se infiere la unidad (Odoo pondría m2 por defecto). El valor va vacío y se
@@ -20774,6 +20789,7 @@ function odooBuildRow(ent, rec){
   });
   return {row, errors, warnings};
 }
+let odooParkIndex=null;
 function odooValidate(){
   // Se exporta TODO lo cargado en Settings › Excel File (un Excel por lote, p. ej. el de un mercado o una
   // persona); ya no se filtra por mercado.
@@ -20786,6 +20802,13 @@ function odooValidate(){
       const needs=(state.PROPIEDADES||[]).some(r=>String(odooRawValue("PROPIEDADES",r,"ID_PARK")).trim()==="0");
       const has=recs.some(r=>String(odooRawValue("PARKS",r,"MAPPING_CODE")).trim()==="0");
       if(needs && !has) recs=[Object.assign({__standAlone:true},ODOO_STAND_ALONE_PARK)].concat(recs);
+    }
+    if(ent==="PARKS"){
+      odooParkIndex={codes:new Set(), byName:new Map()};
+      recs.forEach(r=>{ const c=String(odooRawValue("PARKS",r,"MAPPING_CODE")).trim(); if(!c) return;
+        odooParkIndex.codes.add(c);
+        const n=String(odooRawValue("PARKS",r,"PROPERTY_NAME")).trim().toLowerCase();
+        if(n){ if(!odooParkIndex.byName.has(n)) odooParkIndex.byName.set(n,[]); odooParkIndex.byName.get(n).push(c); } });
     }
     recs.forEach(rec=>{
       const b=odooBuildRow(ent, rec);

@@ -20632,6 +20632,7 @@ const ODOO_STAGES=[
 ];
 // Valores por defecto cuando el Gestor no tiene dato (decisión de Jorge, 2026-12-15): una nave sin nombre
 // se migra como "Spec" (Odoo exige el nombre y una sola nave sin él tumba todo el archivo).
+const ODOO_PCT_FIELDS=new Set(["OFFICE_AREA_PCT","SKYLIGHTS_PCT","EFFICIENCY_PCT","ASSIGNED_SPOTS_PCT"]);
 const ODOO_DEFAULTS={PROPIEDADES:{PROPERTY_NAME:"Spec"}};
 // Parque "dummy" para las naves que no están en ningún parque (decisión de Jorge, 2026-12-15): un solo parque
 // "Stand Alone" con Mapping Code 0 y ubicación Other. Las naves con ID_PARK 0 se ligan a él por su Mapping Code
@@ -20784,6 +20785,14 @@ function odooBuildRow(ent, rec){
     if(ODOO_NUMERIC[ent] && ODOO_NUMERIC[ent].has(h)){
       const n=Number(String(v).replace(/,/g,"").trim());
       if(!isFinite(n)){ warnings.push(`${fieldLabel(h)} "${v}" is not a number — goes empty to Odoo`); return ""; }
+      // Porcentajes (decisión de Jorge, 2026-12-15): a Odoo van como fracción (15% → 0.15). En el Gestor hay
+      // de ambos (5 y 0.05): >1 se divide entre 100; ≤1 ya es fracción. 1 es ambiguo (1% o 100%): va 0.01 y
+      // queda aviso (el wizard dividiría un 1 entre 100 de todos modos). Fuera de 0–100 va vacío.
+      if(ODOO_PCT_FIELDS.has(h)){
+        if(n<0||n>100){ warnings.push(`${fieldLabel(h)} "${v}" is not a valid percentage — goes empty to Odoo`); return ""; }
+        if(n===1) warnings.push(`${fieldLabel(h)} "1" is ambiguous — goes to Odoo as 1% (0.01); if it means 100%, Odoo's import can't load it`);
+        return n>=1 ? Math.round(n*1e6/100)/1e6 : n;
+      }
       return h==="YEAR_BUITL_DEVELOPED"?Math.round(n):n;
     }
     if(h==="GEO_JSON"){

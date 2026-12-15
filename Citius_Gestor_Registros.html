@@ -3108,7 +3108,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       </div>
       <div class="tablewrap releasenotes-panel" id="configOdooSection" style="display:none">
         <h4>Odoo Migration</h4>
-        <p class="map-hint">Exports all the records loaded in Settings › Excel File (load one Excel per batch, e.g. one market), in the format the Odoo import wizard expects. Everything is validated first; the ZIP can only be downloaded when there are no errors. List values that are not valid options are not migrated (the cell goes empty); the Gestor keeps them.</p>
+        <p class="map-hint">Exports all the records loaded in Settings › Excel File (load one Excel per batch, e.g. one market), in the format the Odoo import wizard expects. Everything is validated first; the ZIP can only be downloaded when there are no errors. Values that are not allowed (outside a list, without unit, invalid number/date/GeoJSON) are not migrated: the cell goes empty and the Gestor keeps them. Only required fields, location and duplicated Mapping Codes block the download.</p>
         <div id="odooSectionBody"></div>
       </div>
       <div class="tablewrap releasenotes-panel" id="configReleaseNotesSection" style="display:none">
@@ -20725,7 +20725,7 @@ function odooBuildRow(ent, rec){
     if(odooEmpty(v)) return "";
     if(ODOO_DATE_FIELDS.has(h)){
       const d=odooDate(v);
-      if(!d||d.getFullYear()<1990||d.getFullYear()>2100){ errors.push(`${fieldLabel(h)} "${v}" is not a valid date`); return ""; }
+      if(!d||d.getFullYear()<1990||d.getFullYear()>2100){ warnings.push(`${fieldLabel(h)} "${v}" is not a valid date — goes empty to Odoo`); return ""; }
       return d;
     }
     const f=fcfg[h];
@@ -20739,7 +20739,10 @@ function odooBuildRow(ent, rec){
     }
     if(f && f.list){
       const vals=isMultiListField(ent,h)?multiListValues(v):[String(v).trim()];
-      if(ODOO_SINGLE_VALUE_FIELDS[ent]&&ODOO_SINGLE_VALUE_FIELDS[ent][h] && vals.length>1) errors.push(`${fieldLabel(h)}: Odoo's import accepts only one value (has ${vals.length})`);
+      if(ODOO_SINGLE_VALUE_FIELDS[ent]&&ODOO_SINGLE_VALUE_FIELDS[ent][h] && vals.length>1) warnings.push(`${fieldLabel(h)}: Odoo's import accepts only one value — only "${vals[0]}" is migrated (has ${vals.length})`);
+      // Regla general (decisión de Jorge): un dato no permitido (fuera de lista, sin unidad, número/fecha/GeoJSON
+      // inválido) NO se migra: la celda va vacía y queda como aviso. Solo bloquean obligatorios, ubicación y
+      // Mapping Code duplicado.
       // Regla general: un valor fuera de la lista NO se migra (la celda va vacía) y queda como aviso;
       // el dato en el Gestor no se toca.
       const bad=vals.filter(x=>!(lists[f.list]||[]).some(o=>ciEq(o,x)));
@@ -20753,11 +20756,11 @@ function odooBuildRow(ent, rec){
     }
     if(ODOO_NUMERIC[ent] && ODOO_NUMERIC[ent].has(h)){
       const n=Number(String(v).replace(/,/g,"").trim());
-      if(!isFinite(n)){ errors.push(`${fieldLabel(h)} "${v}" is not a number`); return ""; }
+      if(!isFinite(n)){ warnings.push(`${fieldLabel(h)} "${v}" is not a number — goes empty to Odoo`); return ""; }
       return h==="YEAR_BUITL_DEVELOPED"?Math.round(n):n;
     }
     if(h==="GEO_JSON"){
-      try{ const g=JSON.parse(v); if(!g||!g.geometry) throw 0; }catch(e){ errors.push("GeoJSON is not a valid Feature with geometry"); return ""; }
+      try{ const g=JSON.parse(v); if(!g||!g.geometry) throw 0; }catch(e){ warnings.push("GeoJSON is not a valid Feature with geometry — goes empty to Odoo"); return ""; }
       return String(v);
     }
     return typeof v==="string"?v.trim():v;
@@ -20876,7 +20879,7 @@ function renderOdooSection(){
         `</tbody></table>`;
     }
     // Registros con valores fuera de lista: el dato se queda en el Gestor, pero no llega a Odoo.
-    const lost=res.items.map(i=>({i, w:i.warnings.filter(x=>/goes empty to Odoo/.test(x))})).filter(x=>x.w.length);
+    const lost=res.items.map(i=>({i, w:i.warnings.filter(x=>/goes empty to Odoo|is migrated \(has/.test(x))})).filter(x=>x.w.length);
     if(lost.length){
       h+=`<p class="map-hint" style="margin-top:14px"><b>Values that won't be migrated</b> — ${lost.length} records (the value stays in the Gestor; fix it here to migrate it)</p>`+
         `<table class="odoo-mig-table"><thead><tr><th>Type</th><th>Mapping Code</th><th>Property Name</th><th>Goes empty to Odoo</th></tr></thead><tbody>`+

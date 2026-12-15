@@ -5662,7 +5662,8 @@ function renderConfigSections(){
    hay forma de generarla sola a partir de los comentarios, son audiencias/nivel de detalle distintos. */
 const RELEASE_NOTES=[
   {version:"8.44.1", date:"2026-12-15", items:[
-    "Market Report (PDF) — Available Inventory: the \"Building Count\" table and its donut now only count buildings with Status \"Ready\" or \"Under Construction\", same as the other tables on that page. Before, \"Planned\" buildings (and buildings without a Status) were also being counted."
+    "Market Report (PDF) — Available Inventory: the \"Building Count\" table and its donut now only count buildings with Status \"Ready\" or \"Under Construction\", same as the other tables on that page. Before, \"Planned\" buildings (and buildings without a Status) were also being counted.",
+    "New section Settings > Odoo Migration: exports the Industrial Parks and Industrial Buildings of the Excel linked in Settings > Excel File into the files Odoo's import wizard expects (catalog IDs, units, dates as real dates, percentages as fractions). Buildings that aren't in a park are linked to a \"Stand Alone\" park. Values Odoo wouldn't accept (outside a list, without unit, invalid numbers or dates) go empty and are listed under \"Values that won't be migrated\" — the Gestor keeps the original data. Only missing required fields, location or duplicated Mapping Codes block the download."
   ]},
   {version:"8.44.0", date:"2026-12-14", items:[
     "Daily start-of-day backup: on the first save of each day (per computer), before the data Excel is overwritten, a copy of the file as it was at the start of the day is saved to the \"Daily Backups\" subfolder inside the Local Backup Folder, named \"<file>_YYYY-MM-DD.xlsx\". Later saves that day don't touch it, and copies older than 30 days are deleted automatically. If it can't be saved, only a warning is shown and the normal save goes through."

@@ -20628,9 +20628,10 @@ const ODOO_SINGLE_VALUE_FIELDS={PARKS:{SECURITY:1,AMENITIES:1}};
 const ODOO_DEVELOPER_TYPE={"institutional":"institutional","non-institutional (regional)":"regional_non_institutional","non-institutional (local/family)":"local_non_institutional"};
 // Nombres de estado del catálogo que Odoo no reconoce (Odoo busca res.country.state por nombre).
 const ODOO_STATE_ALIASES={"estado mexico":"México","cd mexico":"Ciudad de México"};
+// LAST_UPDATE sí se manda (LAST_UPDATE o, si está vacío, LAST_MODIFIED): el proveedor lo va a importar.
 // Columnas que van vacías: las que el wizard ignora, y NUM_BUILDINGS_IN_PARK/AVAILABLE_BUILDINGS, que Odoo
 // calcula solo a partir de las naves ligadas al parque (industrial_park.py, _compute_building_counts).
-const ODOO_IGNORED={PARKS:new Set(["ADMIN","PCT_COMPLETADO","LAST_MODIFIED","LAST_UPDATE","REGION_ID","STATE_ID","MARKET_ID","SUBMARKET_ID","NUM_BUILDINGS_IN_PARK","AVAILABLE_BUILDINGS"])};
+const ODOO_IGNORED={PARKS:new Set(["ADMIN","PCT_COMPLETADO","LAST_MODIFIED","REGION_ID","STATE_ID","MARKET_ID","SUBMARKET_ID","NUM_BUILDINGS_IN_PARK","AVAILABLE_BUILDINGS"])};
 const ODOO_REQUIRED={PARKS:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"]};
 const ODOO_UNIT_PAIRS={PARKS:[["TOTAL_LAND_SIZE_VALUE","TOTAL_LAND_SIZE_UNIT"],["OCCUPIED_LAND_VALUE","OCCUPIED_LAND_UNIT"],["AVAILABLE_AREA_VALUE","AVAILABLE_AREA_UNIT"],["MINIMUM_DIVISIBLE_VALUE","MINIMUM_DIVISIBLE_UNIT"],["POWER_RIGHTS_ACQ_VALUE","POWER_RIGHTS_ACQ_UNIT"],["ASKING_SALE_PRICE_VALUE","ASKING_SALE_PRICE_UNIT"],["COMMON_AREA_MAINTENANCE_CAM_VALUE","COMMON_AREA_MAINTENANCE_CAM_UNIT"]]};
 const ODOO_NUMERIC={PARKS:new Set(["LATITUDE","LONGITUDE","YEAR_BUITL_DEVELOPED","TOTAL_LAND_SIZE_VALUE","OCCUPIED_LAND_VALUE","AVAILABLE_AREA_VALUE","BUILDING_OCCUPANCY_RATIO_COS","CONSTRUCTION_COEFFICIENT_CUS","LAND_ABSORPTION_COEFFICIENT_CAS","MINIMUM_DIVISIBLE_VALUE","INSTALLED_CAPACITY_TRANSFORMER_KVA","AVAILABLE_CAPACITY_RIGHTS_KVA","POWER_RIGHTS_ACQ_VALUE","WATER_SUPPLY_CAPACITY_LPS","ASKING_SALE_PRICE_VALUE","COMMON_AREA_MAINTENANCE_CAM_VALUE"])};
@@ -20670,6 +20671,21 @@ function odooMarketsAvailable(){
   return [...set.values()].sort((a,b)=>a.localeCompare(b));
 }
 /* Valida y convierte un registro → {row (array en orden de la plantilla), errors[], warnings[]} */
+// Fechas: se mandan como celda de fecha de Excel (solo día, sin hora). Como texto el wizard las lee
+// día/mes/año y un "2026-09-10" quedaría 9 de octubre.
+const ODOO_DATE_FIELDS=new Set(["LAST_UPDATE","LISTING_START_DATE","LISTING_END_DATE"]);
+function odooDate(v){
+  if(v instanceof Date) return isNaN(v)?null:new Date(v.getFullYear(),v.getMonth(),v.getDate());
+  if(typeof v==="number" && isFinite(v) && v>20000 && v<80000){ const d=new Date(Math.round((v-25569)*864e5)); return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()); }
+  const t=String(v).trim();
+  // Fecha con hora (ISO en UTC, como guarda el Gestor): se toma el día en hora local de México.
+  if(/^\d{4}-\d{2}-\d{2}T/.test(t)){ const d=new Date(t); if(!isNaN(d)) return new Date(d.getFullYear(),d.getMonth(),d.getDate()); }
+  let m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+  if(m) return new Date(+m[1],+m[2]-1,+m[3]);
+  m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  if(m) return new Date(+m[3],+m[2]-1,+m[1]);
+  return null;
+}
 function odooBuildRow(ent, rec){
   const headers=ODOO_TEMPLATE_HEADERS[ent];
   const errors=[], warnings=[];
@@ -20684,7 +20700,13 @@ function odooBuildRow(ent, rec){
   const row=headers.map(h=>{
     if(ODOO_IGNORED[ent] && ODOO_IGNORED[ent].has(h)) return "";
     let v=val(h);
+    if(h==="LAST_UPDATE" && odooEmpty(v)) v=val("LAST_MODIFIED");
     if(odooEmpty(v)) return "";
+    if(ODOO_DATE_FIELDS.has(h)){
+      const d=odooDate(v);
+      if(!d||d.getFullYear()<1990||d.getFullYear()>2100){ errors.push(`${fieldLabel(h)} "${v}" is not a valid date`); return ""; }
+      return d;
+    }
     const f=fcfg[h];
     if(h==="MARKET") return geo&&geo.market||"";
     if(h==="SUBMARKET") return geo&&geo.submarket||"";
@@ -20739,7 +20761,7 @@ function odooWorkbook(ent, rows){
   ODOO_SHEET_ORDER.forEach(s=>{
     const aoa=[ODOO_TEMPLATE_HEADERS[s].slice()];
     if(s===ent) rows.forEach(r=>aoa.push(r));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), s);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa,{cellDates:true,dateNF:"dd/mm/yyyy"}), s);
   });
   return XLSX.write(wb,{bookType:"xlsx",type:"array",compression:true});
 }

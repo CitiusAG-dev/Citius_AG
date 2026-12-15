@@ -20692,13 +20692,17 @@ function odooBuildRow(ent, rec){
   const fcfg={}; fields(ent).forEach(f=>fcfg[f.key]=f);
   const val=k=>odooRawValue(ent, rec, k);
   (ODOO_REQUIRED[ent]||[]).forEach(k=>{ if(odooEmpty(val(k))) errors.push(`${fieldLabel(k)} is required by Odoo`); });
-  (ODOO_UNIT_PAIRS[ent]||[]).forEach(([v,u])=>{ if(!odooEmpty(val(v)) && odooEmpty(val(u))) errors.push(`${fieldLabel(v)} has a value but no unit (${fieldLabel(u)}) — Odoo would assume a default unit`); });
+  // Valor sin unidad: no se infiere la unidad (Odoo pondría m2 por defecto). El valor va vacío y se
+  // captura directo en Odoo después de validarlo.
+  const blank=new Set();
+  (ODOO_UNIT_PAIRS[ent]||[]).forEach(([v,u])=>{ if(!odooEmpty(val(v)) && odooEmpty(val(u))){ blank.add(v); warnings.push(`${fieldLabel(v)} "${val(v)}" has no unit (${fieldLabel(u)}) — goes empty to Odoo`); } });
   const geo=(!odooEmpty(val("MARKET")) && !odooEmpty(val("SUBMARKET"))) ? odooGeoCodes(ent, rec) : null;
   if(geo && geo.err) errors.push(geo.err);
   if(!odooEmpty(val("DEVELOPER")) && odooEmpty(val("DEVELOPER_TYPE"))) warnings.push("Developer Type empty — Odoo would save it as Institutional (in review with the provider)");
   ["LISTING_START_DATE","LISTING_END_DATE"].forEach(k=>{ if(!odooEmpty(val(k))) warnings.push(`${fieldLabel(k)}: Odoo's import doesn't save dates yet (in review with the provider)`); });
   const row=headers.map(h=>{
     if(ODOO_IGNORED[ent] && ODOO_IGNORED[ent].has(h)) return "";
+    if(blank.has(h)) return "";
     let v=val(h);
     if(h==="LAST_UPDATE" && odooEmpty(v)) v=val("LAST_MODIFIED");
     if(odooEmpty(v)) return "";

@@ -3108,7 +3108,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       </div>
       <div class="tablewrap releasenotes-panel" id="configOdooSection" style="display:none">
         <h4>Odoo Migration</h4>
-        <p class="map-hint">Exports the records loaded in the Excel File, one market at a time, in the format the Odoo import wizard expects. Everything is validated first; the ZIP can only be downloaded when there are no errors.</p>
+        <p class="map-hint">Exports the records loaded in the Excel File, one market at a time, in the format the Odoo import wizard expects. Everything is validated first; the ZIP can only be downloaded when there are no errors. List values that are not valid options are not migrated (the cell goes empty); the Gestor keeps them.</p>
         <div id="odooSectionBody"></div>
       </div>
       <div class="tablewrap releasenotes-panel" id="configReleaseNotesSection" style="display:none">
@@ -20713,17 +20713,19 @@ function odooBuildRow(ent, rec){
     if(h==="STATE"){ const a=ODOO_STATE_ALIASES[odooNorm(v)]; return a||String(v).trim(); }
     if(h==="DEVELOPER_TYPE"){
       const t=ODOO_DEVELOPER_TYPE[String(v).trim().toLowerCase()];
-      if(!t){ errors.push(`${fieldLabel(h)} "${v}" is not a valid option`); return ""; }
+      if(!t){ warnings.push(`${fieldLabel(h)} "${v}" is not a valid option — goes empty to Odoo`); return ""; }
       return t;
     }
     if(f && f.list){
       const vals=isMultiListField(ent,h)?multiListValues(v):[String(v).trim()];
       if(ODOO_SINGLE_VALUE_FIELDS[ent]&&ODOO_SINGLE_VALUE_FIELDS[ent][h] && vals.length>1) errors.push(`${fieldLabel(h)}: Odoo's import accepts only one value (has ${vals.length})`);
+      // Regla general: un valor fuera de la lista NO se migra (la celda va vacía) y queda como aviso;
+      // el dato en el Gestor no se toca.
       const bad=vals.filter(x=>!(lists[f.list]||[]).some(o=>ciEq(o,x)));
-      if(bad.length){ errors.push(`${fieldLabel(h)} "${bad.join(", ")}" is not in the ${f.list} list`); return ""; }
+      if(bad.length){ warnings.push(`${fieldLabel(h)} "${bad.join(", ")}" is not in the ${f.list} list — goes empty to Odoo`); return ""; }
       if(ODOO_CATALOG_FIELDS[ent]&&ODOO_CATALOG_FIELDS[ent][h]){
         const code=odooListCode(f.list, vals[0]);
-        if(code===null||isNaN(code)){ errors.push(`${fieldLabel(h)} "${vals[0]}" has no ID in the ${f.list} list`); return ""; }
+        if(code===null||isNaN(code)){ warnings.push(`${fieldLabel(h)} "${vals[0]}" has no ID in the ${f.list} list — goes empty to Odoo`); return ""; }
         return code;
       }
       return vals[0];
@@ -20845,6 +20847,14 @@ function renderOdooSection(){
     if(err.length){
       h+=`<table class="odoo-mig-table"><thead><tr><th>Mapping Code</th><th>Property Name</th><th>What to fix</th></tr></thead><tbody>`+
         err.map(i=>`<tr><td>${escapeHtml(String(i.code||"—"))}</td><td>${escapeHtml(String(i.name||"—"))}</td><td style="color:var(--red)">${i.errors.map(escapeHtml).join("<br>")}</td></tr>`).join("")+
+        `</tbody></table>`;
+    }
+    // Registros con valores fuera de lista: el dato se queda en el Gestor, pero no llega a Odoo.
+    const lost=res.items.map(i=>({i, w:i.warnings.filter(x=>/goes empty to Odoo/.test(x))})).filter(x=>x.w.length);
+    if(lost.length){
+      h+=`<p class="map-hint" style="margin-top:14px"><b>Values that won't be migrated</b> — ${lost.length} records (the value stays in the Gestor; fix it here to migrate it)</p>`+
+        `<table class="odoo-mig-table"><thead><tr><th>Mapping Code</th><th>Property Name</th><th>Goes empty to Odoo</th></tr></thead><tbody>`+
+        lost.map(({i,w})=>`<tr><td>${escapeHtml(String(i.code||"—"))}</td><td>${escapeHtml(String(i.name||"—"))}</td><td>${w.map(x=>escapeHtml(x.replace(/ — goes empty to Odoo$/,""))).join("<br>")}</td></tr>`).join("")+
         `</tbody></table>`;
     }
   }

@@ -20713,17 +20713,14 @@ function odooBuildRow(ent, rec){
   const defs=ODOO_DEFAULTS[ent]||{};
   // Parque de la nave (decisión de Jorge, 2026-12-15): la carga de naves NUNCA crea parques. Se manda solo
   // ID_PARK y PARK_NAME va vacío (el wizard crea un parque si no encuentra el ID y trae nombre). Si la nave no
-  // tiene ID pero su nombre coincide con UN solo parque del Excel, se manda el ID de ese parque.
+  // tiene ID queda sin parque: no se liga por nombre (hay nombres muy parecidos y se ligaría al parque equivocado).
   const ovr={};
   if(ent==="PROPIEDADES"){
-    const idx=odooParkIndex||{codes:new Set(),byName:new Map()};
+    const idx=odooParkIndex||{codes:new Set()};
     let idp=String(odooRawValue(ent,rec,"ID_PARK")).trim();
     const pn=String(odooRawValue(ent,rec,"PARK_NAME")).trim();
-    if(!idp && pn){
-      const m=idx.byName.get(pn.toLowerCase())||[];
-      if(m.length===1){ idp=m[0]; warnings.push(`Park "${pn}" has no ID — linked by name to park ${idp}`); }
-      else warnings.push(`Park "${pn}" has no ID${m.length>1?` and ${m.length} parks have that name`:" and isn't in this Excel's parks"} — goes without park to Odoo`);
-    } else if(idp && !idx.codes.has(idp)) warnings.push(`Park ID ${idp}${pn?` ("${pn}")`:""} isn't in this Excel's parks — if it isn't already in Odoo, the building goes without park`);
+    if(!idp && pn) warnings.push(`Park "${pn}" has no ID — goes without park to Odoo (no link by name)`);
+    else if(idp && !idx.codes.has(idp)) warnings.push(`Park ID ${idp}${pn?` ("${pn}")`:""} isn't in this Excel's parks — if it isn't already in Odoo, the building goes without park`);
     ovr.ID_PARK=idp; ovr.PARK_NAME="";
   }
   const val=k=>{ if(k in ovr) return ovr[k]; const v=odooRawValue(ent, rec, k); return (odooEmpty(v) && defs[k]!==undefined) ? defs[k] : v; };
@@ -20804,11 +20801,8 @@ function odooValidate(){
       if(needs && !has) recs=[Object.assign({__standAlone:true},ODOO_STAND_ALONE_PARK)].concat(recs);
     }
     if(ent==="PARKS"){
-      odooParkIndex={codes:new Set(), byName:new Map()};
-      recs.forEach(r=>{ const c=String(odooRawValue("PARKS",r,"MAPPING_CODE")).trim(); if(!c) return;
-        odooParkIndex.codes.add(c);
-        const n=String(odooRawValue("PARKS",r,"PROPERTY_NAME")).trim().toLowerCase();
-        if(n){ if(!odooParkIndex.byName.has(n)) odooParkIndex.byName.set(n,[]); odooParkIndex.byName.get(n).push(c); } });
+      odooParkIndex={codes:new Set()};
+      recs.forEach(r=>{ const c=String(odooRawValue("PARKS",r,"MAPPING_CODE")).trim(); if(c) odooParkIndex.codes.add(c); });
     }
     recs.forEach(rec=>{
       const b=odooBuildRow(ent, rec);

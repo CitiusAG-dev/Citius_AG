@@ -20834,7 +20834,12 @@ function odooBuildRow(ent, rec){
       return (h==="YEAR_BUITL_DEVELOPED"||h==="YEAR_DEVELOPED")?Math.round(n):n;
     }
     if(h==="GEO_JSON"){
-      try{ const g=JSON.parse(v); if(!g||!g.geometry) throw 0; }catch(e){ warnings.push("GeoJSON is not a valid Feature with geometry — goes empty to Odoo"); return ""; }
+      // El wizard (no oficinas) toma geo_json.geometry. Un polígono guardado como geometría "suelta"
+      // ({"type":"Polygon","coordinates":…}, válido y el mapa del Gestor lo dibuja) se envuelve en un Feature;
+      // si no, Odoo descartaría el polígono sin avisar.
+      let g=null; try{ g=JSON.parse(v); }catch(e){}
+      if(g && !g.geometry && /^(Multi)?(Polygon|Point|LineString)$/.test(g.type||"") && Array.isArray(g.coordinates)) return JSON.stringify({type:"Feature",properties:{},geometry:g});
+      if(!g||!g.geometry){ warnings.push("GeoJSON is not a valid Feature with geometry — goes empty to Odoo"); return ""; }
       return String(v);
     }
     return typeof v==="string"?v.trim():v;

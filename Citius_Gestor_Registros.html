@@ -20824,13 +20824,12 @@ function odooBuildRow(ent, rec){
       const n=Number(String(v).replace(/,/g,"").trim());
       if(!isFinite(n)){ warnings.push(`${fieldLabel(h)} "${v}" is not a number — goes empty to Odoo`); return ""; }
       // Porcentajes (decisión de Jorge, 2026-12-15): a Odoo van como fracción (15% → 0.15). En el Gestor hay
-      // de ambos (5 y 0.05): >1 se divide entre 100; ≤1 ya es fracción. 1 es ambiguo (1% o 100%): va 0.01 y
-      // queda aviso (el wizard dividiría un 1 entre 100 de todos modos). Fuera de 0–100 va vacío.
+      // de ambos (5 y 0.05): >1 se divide entre 100 (100 → 1 = 100%); ≤1 ya es fracción. 1 es ambiguo (1% o
+      // 100%): va 0.01 y queda aviso. Fuera de 0–100 va vacío. El proveedor quita la división entre 100 del
+      // wizard (pedido 2026-12-16), porque el exportador ya manda fracción.
       if(ODOO_PCT_FIELDS.has(h)){
         if(n<0||n>100){ warnings.push(`${fieldLabel(h)} "${v}" is not a valid percentage — goes empty to Odoo`); return ""; }
-        if(n===1) warnings.push(`${fieldLabel(h)} "1" is ambiguous — goes to Odoo as 1% (0.01); if it means 100%, Odoo's import can't load it`);
-        if(n===100) warnings.push(`${fieldLabel(h)} "100" (100%) — Odoo's import would save it as 1% (it divides values ≥1 by 100); goes empty, capture it in Odoo`);
-        if(n===100) return "";
+        if(n===1) warnings.push(`${fieldLabel(h)} "1" is ambiguous — goes to Odoo as 1% (0.01); if it means 100%, change it to 100 in the Gestor`);
         return n>=1 ? Math.round(n*1e6/100)/1e6 : n;
       }
       return (h==="YEAR_BUITL_DEVELOPED"||h==="YEAR_DEVELOPED")?Math.round(n):n;

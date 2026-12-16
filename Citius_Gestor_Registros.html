@@ -20613,7 +20613,7 @@ function renderFxRateLabel(){
    - Un solo error en cualquier fila deshace TODO el archivo, y el proveedor limita cada carga a 2,000 registros
      → se valida todo antes de descargar (con errores no se descarga) y se parte en lotes.
    - Orden de carga: Parques → Naves → Terrenos → Transacciones (las naves buscan su parque, las transacciones su nave).
-     Por ahora (etapa 1) solo Parques.
+     Etapas implementadas: Parques, Naves y Terrenos.
    - Catálogos de Odoo (many2one) esperan el CODE = el ID de la opción en las listas del Gestor (listValueIds);
      ODOO_CODE_OVERRIDES cubre las listas cuyo ID del Gestor no existe en Odoo (mapa por nombre al code de Odoo).
    - Mercado/Submercado: Odoo espera el MappingCode (MER_/SUB_) en las columnas MARKET/SUBMARKET (las de *_ID las

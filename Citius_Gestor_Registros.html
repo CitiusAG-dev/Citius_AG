@@ -20829,6 +20829,8 @@ function odooBuildRow(ent, rec){
       if(ODOO_PCT_FIELDS.has(h)){
         if(n<0||n>100){ warnings.push(`${fieldLabel(h)} "${v}" is not a valid percentage — goes empty to Odoo`); return ""; }
         if(n===1) warnings.push(`${fieldLabel(h)} "1" is ambiguous — goes to Odoo as 1% (0.01); if it means 100%, Odoo's import can't load it`);
+        if(n===100) warnings.push(`${fieldLabel(h)} "100" (100%) — Odoo's import would save it as 1% (it divides values ≥1 by 100); goes empty, capture it in Odoo`);
+        if(n===100) return "";
         return n>=1 ? Math.round(n*1e6/100)/1e6 : n;
       }
       return (h==="YEAR_BUITL_DEVELOPED"||h==="YEAR_DEVELOPED")?Math.round(n):n;

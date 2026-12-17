@@ -2485,7 +2485,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         <span class="nav-label">Settings</span>
         <span class="cfg-dot" id="cfgDot"></span>
       </button>
-      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.44.1</div>
+      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.45.0</div>
       <div class="fx-rate" id="fxRateLabel" onclick="selectConfigSection('fx')"></div>
     </nav>
   </aside>
@@ -5661,6 +5661,12 @@ function renderConfigSections(){
    con cada cambio que se sube (mismo hábito que ya existe de subir `.app-version` en el pie del menú) — no
    hay forma de generarla sola a partir de los comentarios, son audiencias/nivel de detalle distintos. */
 const RELEASE_NOTES=[
+  {version:"8.45.0", date:"2026-12-17", items:[
+    "Settings > Odoo Migration now also exports Land (after Parks and Buildings; in Odoo: Properties > Land > ⚙ > Import Lands). Mapping Code, Name, Region, State, Market and Submarket are required; an empty Region/State is taken from the location catalog (Market/Submarket). Catalog fields go as list IDs, values Odoo wouldn't accept (outside a list, without unit, not a number) go empty with a warning, and \"*Pendiente*\" in Contact/Source goes empty.",
+    "Odoo Migration: polygons saved as a plain geometry ({\"type\":\"Polygon\",…}) are now sent as a GeoJSON Feature instead of going empty with the warning \"GeoJSON is not a valid Feature with geometry\" (Odoo only reads the Feature format).",
+    "Odoo Migration: duplicated Mapping Codes are now detected regardless of upper/lower case, same as when saving in the Gestor.",
+    "Odoo Migration: a percentage of 100 now goes to Odoo as 1 (100%); a value of 1 still goes as 1% with a warning."
+  ]},
   {version:"8.44.1", date:"2026-12-15", items:[
     "Market Report (PDF) — Available Inventory: the \"Building Count\" table and its donut now only count buildings with Status \"Ready\" or \"Under Construction\", same as the other tables on that page. Before, \"Planned\" buildings (and buildings without a Status) were also being counted.",
     "New section Settings > Odoo Migration: exports the Industrial Parks and Industrial Buildings of the Excel linked in Settings > Excel File into the files Odoo's import wizard expects (catalog IDs, units, dates as real dates, percentages as fractions). Buildings that aren't in a park are linked to a \"Stand Alone\" park. Values Odoo wouldn't accept (outside a list, without unit, invalid numbers or dates) go empty and are listed under \"Values that won't be migrated\" — the Gestor keeps the original data. Only missing required fields, location or duplicated Mapping Codes block the download."

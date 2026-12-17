@@ -2485,7 +2485,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         <span class="nav-label">Settings</span>
         <span class="cfg-dot" id="cfgDot"></span>
       </button>
-      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.44.1</div>
+      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.45.0</div>
       <div class="fx-rate" id="fxRateLabel" onclick="selectConfigSection('fx')"></div>
     </nav>
   </aside>
@@ -5661,6 +5661,12 @@ function renderConfigSections(){
    con cada cambio que se sube (mismo hábito que ya existe de subir `.app-version` en el pie del menú) — no
    hay forma de generarla sola a partir de los comentarios, son audiencias/nivel de detalle distintos. */
 const RELEASE_NOTES=[
+  {version:"8.45.0", date:"2026-12-17", items:[
+    "Settings > Odoo Migration now also exports Land (after Parks and Buildings; in Odoo: Properties > Land > ⚙ > Import Lands). Mapping Code, Name, Region, State, Market and Submarket are required; an empty Region/State is taken from the location catalog (Market/Submarket). Catalog fields go as list IDs, values Odoo wouldn't accept (outside a list, without unit, not a number) go empty with a warning, and \"*Pendiente*\" in Contact/Source goes empty.",
+    "Odoo Migration: polygons saved as a plain geometry ({\"type\":\"Polygon\",…}) are now sent as a GeoJSON Feature instead of going empty with the warning \"GeoJSON is not a valid Feature with geometry\" (Odoo only reads the Feature format).",
+    "Odoo Migration: duplicated Mapping Codes are now detected regardless of upper/lower case, same as when saving in the Gestor.",
+    "Odoo Migration: a percentage of 100 now goes to Odoo as 1 (100%); a value of 1 still goes as 1% with a warning."
+  ]},
   {version:"8.44.1", date:"2026-12-15", items:[
     "Market Report (PDF) — Available Inventory: the \"Building Count\" table and its donut now only count buildings with Status \"Ready\" or \"Under Construction\", same as the other tables on that page. Before, \"Planned\" buildings (and buildings without a Status) were also being counted.",
     "New section Settings > Odoo Migration: exports the Industrial Parks and Industrial Buildings of the Excel linked in Settings > Excel File into the files Odoo's import wizard expects (catalog IDs, units, dates as real dates, percentages as fractions). Buildings that aren't in a park are linked to a \"Stand Alone\" park. Values Odoo wouldn't accept (outside a list, without unit, invalid numbers or dates) go empty and are listed under \"Values that won't be migrated\" — the Gestor keeps the original data. Only missing required fields, location or duplicated Mapping Codes block the download."
@@ -20612,8 +20618,8 @@ function renderFxRateLabel(){
      que se use. ODOO_TEMPLATE_HEADERS = encabezados de la plantilla de Odoo, en su orden.
    - Un solo error en cualquier fila deshace TODO el archivo, y el proveedor limita cada carga a 2,000 registros
      → se valida todo antes de descargar (con errores no se descarga) y se parte en lotes.
-   - Orden de carga: Parques → Naves → Transacciones (las naves buscan su parque, las transacciones su nave).
-     Por ahora (etapa 1) solo Parques.
+   - Orden de carga: Parques → Naves → Terrenos → Transacciones (las naves buscan su parque, las transacciones su nave).
+     Etapas implementadas: Parques, Naves y Terrenos.
    - Catálogos de Odoo (many2one) esperan el CODE = el ID de la opción en las listas del Gestor (listValueIds);
      ODOO_CODE_OVERRIDES cubre las listas cuyo ID del Gestor no existe en Odoo (mapa por nombre al code de Odoo).
    - Mercado/Submercado: Odoo espera el MappingCode (MER_/SUB_) en las columnas MARKET/SUBMARKET (las de *_ID las
@@ -20631,12 +20637,24 @@ const ODOO_CATALOG_FIELDS={
   PARKS:{PROPERTY_TYPE:1,TRANSACTION_AVAILABLE:1,ZONING_LAND_USE:1,INFRAESTRUCTURE_STATUS:1,SECURITY:1,AMENITIES:1,PARK_FIRE_PROTECTION_SYSTEM:1,NATURAL_GAS_SOURCE:1}
 };
 // El wizard solo enlaza UN valor en estos campos múltiples.
+ODOO_CATALOG_FIELDS.LAND={INFRAESTRUCTURE_STATUS:1,TRANSACTION_AVAILABLE:1,LAND_USE:1};
 ODOO_CATALOG_FIELDS.PROPIEDADES={TRANSACTION_AVAILABLE:1,PROPERTY_TYPE:1,ZONING_LAND_USE:1,BUILDING_CERTIFICATION:1,CERTIFICATION_LEVEL:1,EXTERIOR_WALL_TYPE:1,FLOOR_REINFORCEMENT:1,ROOF_TYPE:1,INSULATION_TYPE:1,SKYLIGHTS_TYPE:1,LIGHTING_TYPE:1,FIRE_PROTECTION_SYSTEM:1,SPRINKLERS:1,HVAC_SYSTEM:1,SUPPORT_ROOMS:1,NATURAL_GAS_SOURCE:1};
-// Etapas en orden de carga (Parques → Naves → Transacciones).
+// Etapas en orden de carga (Parques → Naves → Terrenos → Transacciones).
 const ODOO_STAGES=[
   {ent:"PARKS", label:"PARKS", title:"Industrial Parks", menu:"Properties > Park > ⚙ > Import Parks"},
-  {ent:"PROPIEDADES", label:"BUILDINGS", title:"Industrial Buildings", menu:"Properties > Industrial Building > ⚙ > Import Industrial Buildings"}
+  {ent:"PROPIEDADES", label:"BUILDINGS", title:"Industrial Buildings", menu:"Properties > Industrial Building > ⚙ > Import Industrial Buildings"},
+  {ent:"LAND", label:"LAND", title:"Land", menu:"Properties > Land > ⚙ > Import Lands"}
 ];
+/* ==== Terrenos (etapa 3, pedido de Jorge 2026-12-16) — reglas del wizard (_get_dict_land_row/_prepare_land_row):
+   - Catálogos (ID del Gestor): Infrastructure Status, Transaction Available, Land Use.
+   - Listas que van como TEXTO (el wizard las normaliza): Electric Service, Water Supply, Sewer, Railroad, Fence,
+     Natural Gas (el wizard la escribe como estado de infraestructura y como fuente). Las listas de terrenos del
+     Gestor ya traen solo los valores que el wizard acepta; un valor fuera de lista (ej. Water "Feasible") haría
+     fallar TODO el archivo en Odoo, por eso la regla general de "fuera de lista va vacío" aquí es indispensable.
+   - Telecom: el wizard compara contra available/feasible/in_process/telmex SIN pasar a minúsculas → se manda así.
+   - Source: en Odoo es texto libre → se manda tal cual aunque no esté en la lista de brokers del Gestor.
+   - Contact/Source "*Pendiente*" (marcador, no dato): va vacío.
+   - Region/State vacíos: se toman del catálogo de ubicaciones a partir de Mercado/Submercado. */
 // Valores por defecto cuando el Gestor no tiene dato (decisión de Jorge, 2026-12-15): una nave sin nombre
 // se migra como "Spec" (Odoo exige el nombre y una sola nave sin él tumba todo el archivo).
 const ODOO_PCT_FIELDS=new Set(["OFFICE_AREA_PCT","SKYLIGHTS_PCT","EFFICIENCY_PCT","ASSIGNED_SPOTS_PCT"]);
@@ -20656,13 +20674,21 @@ const ODOO_STATE_ALIASES={"estado mexico":"México","cd mexico":"Ciudad de Méxi
 // calcula solo a partir de las naves ligadas al parque (industrial_park.py, _compute_building_counts).
 const ODOO_IGNORED={PARKS:new Set(["ADMIN","PCT_COMPLETADO","LAST_MODIFIED","REGION_ID","STATE_ID","MARKET_ID","SUBMARKET_ID","NUM_BUILDINGS_IN_PARK","AVAILABLE_BUILDINGS"])};
 ODOO_IGNORED.PROPIEDADES=new Set(["ADMIN","PCT_COMPLETADO","LAST_MODIFIED","REGION_ID","STATE_ID","MARKET_ID","SUBMARKET_ID"]);
-const ODOO_REQUIRED={PARKS:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"],PROPIEDADES:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"]};
+// Terrenos: columnas que el wizard no usa (las *_ID y columnas viejas del Excel que ya no son campos del Gestor).
+ODOO_IGNORED.LAND=new Set(["REGION_ID","STATE_ID","MARKET_ID","SUBMARKET_ID","MINIMUM_DIVISIBILITY_VALUE","MINIMUM_DIVISIBILITY_UNIT","MINIMUM_DIVISIBILITY_TBC","BUILDING_OCUPATION_RADIO_","NUMBER_OF_BUILDINGS_IN_THE_PARK","SECURITY","LEASE_PURCHASE","CONSTRUCTIONS_COMPANIES_ARE_WELCOME","ASKING_PRICE_UR"]);
+const ODOO_REQUIRED={PARKS:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"],PROPIEDADES:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"],LAND:["MAPPING_CODE","PROPERTY_NAME","REGION","STATE","MARKET","SUBMARKET"]};
 const ODOO_UNIT_PAIRS={PARKS:[["TOTAL_LAND_SIZE_VALUE","TOTAL_LAND_SIZE_UNIT"],["OCCUPIED_LAND_VALUE","OCCUPIED_LAND_UNIT"],["AVAILABLE_AREA_VALUE","AVAILABLE_AREA_UNIT"],["MINIMUM_DIVISIBLE_VALUE","MINIMUM_DIVISIBLE_UNIT"],["POWER_RIGHTS_ACQ_VALUE","POWER_RIGHTS_ACQ_UNIT"],["ASKING_SALE_PRICE_VALUE","ASKING_SALE_PRICE_UNIT"],["COMMON_AREA_MAINTENANCE_CAM_VALUE","COMMON_AREA_MAINTENANCE_CAM_UNIT"]]};
 const ODOO_NUMERIC={PARKS:new Set(["LATITUDE","LONGITUDE","YEAR_BUITL_DEVELOPED","TOTAL_LAND_SIZE_VALUE","OCCUPIED_LAND_VALUE","AVAILABLE_AREA_VALUE","BUILDING_OCCUPANCY_RATIO_COS","CONSTRUCTION_COEFFICIENT_CUS","LAND_ABSORPTION_COEFFICIENT_CAS","MINIMUM_DIVISIBLE_VALUE","INSTALLED_CAPACITY_TRANSFORMER_KVA","AVAILABLE_CAPACITY_RIGHTS_KVA","POWER_RIGHTS_ACQ_VALUE","WATER_SUPPLY_CAPACITY_LPS","ASKING_SALE_PRICE_VALUE","COMMON_AREA_MAINTENANCE_CAM_VALUE"])};
 // Naves: pares valor/unidad = todo X_VALUE con su X_UNIT en la plantilla; numéricos = los *_VALUE más los demás
 // campos que el wizard convierte con float()/int().
 ODOO_UNIT_PAIRS.PROPIEDADES=ODOO_TEMPLATE_HEADERS.PROPIEDADES.filter(h=>/_VALUE$/.test(h)&&ODOO_TEMPLATE_HEADERS.PROPIEDADES.includes(h.replace(/_VALUE$/,"_UNIT"))).map(h=>[h,h.replace(/_VALUE$/,"_UNIT")]);
 ODOO_NUMERIC.PROPIEDADES=new Set(ODOO_TEMPLATE_HEADERS.PROPIEDADES.filter(h=>/_VALUE$/.test(h)).concat(["LATITUDE","LONGITUDE","YEAR_BUITL_DEVELOPED","BUILDING_OCCUPANCY_RATIO_COS","CONSTRUCTION_COEFFICIENT_CUS","LAND_ABSORPTION_COEFFICIENT_CAS","OFFICE_AREA_PCT","SKYLIGHTS_PCT","FLOOR_LOAD_CAPACITY_TON_M2","VENTILATION_CPH","DOCK_DOORS","KNOCKOUT_DOORS","DRIVE_IN_DOORS_RAMPS","INSTALLED_CAPACITY_TRANSFORMER_KVA","AVAILABLE_CAPACITY_RIGHTS_KVA","CAR_PARKING_SPACES","DROP_LOTS","CISTERN_M3","OVERHEAD_CRANE_TON","WATER_SUPPLY_CAPACITY_LPS","NATURAL_GAS_PIPELINE_IN"]));
+ODOO_UNIT_PAIRS.LAND=[["TOTAL_LAND_SIZE_VALUE","TOTAL_LAND_SIZE_UNIT"],["AVAILABLE_AREA_VALUE","AVAILABLE_AREA_UNIT"],["OCCUPIED_LAND_VALUE","OCCUPIED_LAND_UNIT"],["MINIMUM_TRANSACTION_AREA_VALUE","MINIMUM_TRANSACTION_AREA_UNIT"],["ASKING_SALE_PRICE_VALUE","ASKING_SALE_PRICE_UNIT"]];
+ODOO_NUMERIC.LAND=new Set(["LATITUDE","LONGITUDE","YEAR_DEVELOPED","TOTAL_LAND_SIZE_VALUE","AVAILABLE_AREA_VALUE","OCCUPIED_LAND_VALUE","MINIMUM_TRANSACTION_AREA_VALUE","ASKING_SALE_PRICE_VALUE","INSTALLED_CAPACITY_TRANSFORMER_KVA","WATER_SUPPLY_CAPACITY_LPS"]);
+// Listas que se mandan en minúsculas con "_" (el wizard compara sin normalizar) y campos con lista en el Gestor
+// que en Odoo son texto libre (no se valida contra la lista).
+const ODOO_LOWER_CODE_FIELDS={LAND:{TELECOM_SOURCE:1}};
+const ODOO_FREE_TEXT_FIELDS={LAND:{SOURCE:1}};
 let odooMigMax=2000, odooMigResult=null;
 
 function odooNorm(v){ return String(v==null?"":v).normalize("NFD").replace(/[̀-ͯ]/g,"").trim().toLowerCase(); }
@@ -20691,7 +20717,8 @@ function odooGeoCodes(ent, rec){
   if(pairs.length!==1) return {err: pairs.length?"Market/Submarket matches more than one catalog code":"Market/Submarket not found in the location catalog"};
   const [mk,sm]=pairs[0].split("|");
   if(!/^MER_/.test(mk)||!/^SUB_/.test(sm)) return {err:`Location catalog has no MER_/SUB_ code for this Market/Submarket (${mk||"—"} / ${sm||"—"})`};
-  return {market:mk, submarket:sm};
+  const one=k=>{ const v=[...new Set(use.map(c=>String(c[k]||"").trim()).filter(Boolean))]; return v.length===1?v[0]:""; };
+  return {market:mk, submarket:sm, region:one("REGION"), state:one("STATE")};
 }
 function odooMarketsAvailable(){
   const set=new Map();
@@ -20730,6 +20757,15 @@ function odooBuildRow(ent, rec){
     if(!idp && pn) warnings.push(`Park "${pn}" has no ID — goes without park to Odoo (no link by name)`);
     else if(idp && !idx.codes.has(idp)) warnings.push(`Park ID ${idp}${pn?` ("${pn}")`:""} isn't in this Excel's parks — if it isn't already in Odoo, the building goes without park`);
     ovr.ID_PARK=idp; ovr.PARK_NAME="";
+  }
+  if(ent==="LAND"){
+    // "*Pendiente*" es un marcador, no un dato: en Contact el wizard crearía un contacto "Pendiente".
+    ["CONTACT","SOURCE"].forEach(k=>{ const t=String(odooRawValue(ent,rec,k)).trim(); if(/pendiente/i.test(t)){ ovr[k]=""; warnings.push(`${fieldLabel(k, ent)} "${t}" is a placeholder — goes empty to Odoo`); } });
+    // Región/Estado vacíos: se toman del catálogo de ubicaciones (Mercado/Submercado → su Región/Estado).
+    if(!odooEmpty(odooRawValue(ent,rec,"MARKET")) && !odooEmpty(odooRawValue(ent,rec,"SUBMARKET"))){
+      const g0=odooGeoCodes(ent, rec);
+      if(!g0.err) ["REGION","STATE"].forEach(k=>{ const lk=k.toLowerCase(); if(odooEmpty(odooRawValue(ent,rec,k)) && g0[lk]){ ovr[k]=g0[lk]; warnings.push(`${fieldLabel(k, ent)} empty — taken from the location catalog: "${g0[lk]}"`); } });
+    }
   }
   const val=k=>{ if(k in ovr) return ovr[k]; const v=odooRawValue(ent, rec, k); return (odooEmpty(v) && defs[k]!==undefined) ? defs[k] : v; };
   Object.keys(defs).forEach(k=>{ if(odooEmpty(odooRawValue(ent, rec, k))) warnings.push(`${fieldLabel(k, ent)} empty — goes to Odoo as "${defs[k]}"`); });
@@ -20772,7 +20808,7 @@ function odooBuildRow(ent, rec){
       if(!t){ warnings.push(`${fieldLabel(h)} "${v}" is not a valid option — goes empty to Odoo`); return ""; }
       return t;
     }
-    if(f && f.list){
+    if(f && f.list && !(ODOO_FREE_TEXT_FIELDS[ent]&&ODOO_FREE_TEXT_FIELDS[ent][h])){
       const vals=isMultiListField(ent,h)?multiListValues(v):[String(v).trim()];
       if(ODOO_SINGLE_VALUE_FIELDS[ent]&&ODOO_SINGLE_VALUE_FIELDS[ent][h] && vals.length>1) warnings.push(`${fieldLabel(h)}: Odoo's import accepts only one value — only "${vals[0]}" is migrated (has ${vals.length})`);
       // Regla general (decisión de Jorge): un dato no permitido (fuera de lista, sin unidad, número/fecha/GeoJSON
@@ -20787,23 +20823,30 @@ function odooBuildRow(ent, rec){
         if(code===null||isNaN(code)){ warnings.push(`${fieldLabel(h)} "${vals[0]}" has no ID in the ${f.list} list — goes empty to Odoo`); return ""; }
         return code;
       }
+      if(ODOO_LOWER_CODE_FIELDS[ent]&&ODOO_LOWER_CODE_FIELDS[ent][h]) return odooNorm(vals[0]).replace(/\s+/g,"_");
       return vals[0];
     }
     if(ODOO_NUMERIC[ent] && ODOO_NUMERIC[ent].has(h)){
       const n=Number(String(v).replace(/,/g,"").trim());
       if(!isFinite(n)){ warnings.push(`${fieldLabel(h)} "${v}" is not a number — goes empty to Odoo`); return ""; }
       // Porcentajes (decisión de Jorge, 2026-12-15): a Odoo van como fracción (15% → 0.15). En el Gestor hay
-      // de ambos (5 y 0.05): >1 se divide entre 100; ≤1 ya es fracción. 1 es ambiguo (1% o 100%): va 0.01 y
-      // queda aviso (el wizard dividiría un 1 entre 100 de todos modos). Fuera de 0–100 va vacío.
+      // de ambos (5 y 0.05): >1 se divide entre 100 (100 → 1 = 100%); ≤1 ya es fracción. 1 es ambiguo (1% o
+      // 100%): va 0.01 y queda aviso. Fuera de 0–100 va vacío. El proveedor quita la división entre 100 del
+      // wizard (pedido 2026-12-16), porque el exportador ya manda fracción.
       if(ODOO_PCT_FIELDS.has(h)){
         if(n<0||n>100){ warnings.push(`${fieldLabel(h)} "${v}" is not a valid percentage — goes empty to Odoo`); return ""; }
-        if(n===1) warnings.push(`${fieldLabel(h)} "1" is ambiguous — goes to Odoo as 1% (0.01); if it means 100%, Odoo's import can't load it`);
+        if(n===1) warnings.push(`${fieldLabel(h)} "1" is ambiguous — goes to Odoo as 1% (0.01); if it means 100%, change it to 100 in the Gestor`);
         return n>=1 ? Math.round(n*1e6/100)/1e6 : n;
       }
-      return h==="YEAR_BUITL_DEVELOPED"?Math.round(n):n;
+      return (h==="YEAR_BUITL_DEVELOPED"||h==="YEAR_DEVELOPED")?Math.round(n):n;
     }
     if(h==="GEO_JSON"){
-      try{ const g=JSON.parse(v); if(!g||!g.geometry) throw 0; }catch(e){ warnings.push("GeoJSON is not a valid Feature with geometry — goes empty to Odoo"); return ""; }
+      // El wizard (no oficinas) toma geo_json.geometry. Un polígono guardado como geometría "suelta"
+      // ({"type":"Polygon","coordinates":…}, válido y el mapa del Gestor lo dibuja) se envuelve en un Feature;
+      // si no, Odoo descartaría el polígono sin avisar.
+      let g=null; try{ g=JSON.parse(v); }catch(e){}
+      if(g && !g.geometry && /^(Multi)?(Polygon|Point|LineString)$/.test(g.type||"") && Array.isArray(g.coordinates)) return JSON.stringify({type:"Feature",properties:{},geometry:g});
+      if(!g||!g.geometry){ warnings.push("GeoJSON is not a valid Feature with geometry — goes empty to Odoo"); return ""; }
       return String(v);
     }
     return typeof v==="string"?v.trim():v;
@@ -20831,7 +20874,9 @@ function odooValidate(){
     recs.forEach(rec=>{
       const b=odooBuildRow(ent, rec);
       const code=String(odooRawValue(ent,rec,"MAPPING_CODE")).trim();
-      if(code){ if(seen.has(code)) b.errors.push(`Mapping Code ${code} is duplicated`); seen.set(code,1); }
+      // Sin importar mayúsculas/espacios (igual que el guardado del Gestor): "AB001" y "ab001" son el mismo código.
+      const ck=code.toUpperCase();
+      if(code){ if(seen.has(ck)) b.errors.push(`Mapping Code ${code} is duplicated`); seen.set(ck,1); }
       if(rec.__standAlone) b.warnings.push(`Added by the exporter: park "Stand Alone" (Mapping Code 0) for the buildings that are not in a park — in Odoo, State "Other", Market/Submarket "Other" (MER_00031 / SUB_00001) must exist (provider)`);
       const nm=odooRawValue(ent,rec,"PROPERTY_NAME");
       items.push({ent, rec, code, name:odooEmpty(nm)?((ODOO_DEFAULTS[ent]||{}).PROPERTY_NAME||""):nm, ...b});
@@ -20918,7 +20963,7 @@ function renderOdooSection(){
     <button type="button" class="btn ghost" ${nParks?"":"disabled"} onclick="odooValidate()">Validate</button>
     <button type="button" class="btn" ${res&&res.items.length&&!res.items.some(i=>i.errors.length)?"":"disabled"} onclick="downloadOdooZip()">Download ZIP</button>
   </div>
-  <p class="map-hint">Includes Industrial Parks and Industrial Buildings, in load order (Parks → Buildings). Transactions will be added next.</p>`;
+  <p class="map-hint">Includes Industrial Parks, Industrial Buildings and Land, in load order (Parks → Buildings → Land). Transactions will be added next.</p>`;
   if(res){
     const err=res.items.filter(i=>i.errors.length);
     const ttl=e=>(ODOO_STAGES.find(s=>s.ent===e)||{}).title||e;

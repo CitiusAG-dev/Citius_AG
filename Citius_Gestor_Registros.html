@@ -724,6 +724,26 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
      de esa barra terminaba encimado contra los selectores de Documento/Periodo. Se agrega el margen que
      faltaba. */
   .resumen-usage-header{margin-bottom:18px}
+  /* Secciones colapsables de KPI's (pedido de Jorge, 2026-12-22): todas cerradas por defecto. */
+  details.resumen-sec>summary{list-style:none;cursor:pointer;user-select:none;display:flex;align-items:center;gap:10px;margin:22px 0 14px}
+  details.resumen-sec>summary::-webkit-details-marker{display:none}
+  details.resumen-sec>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);
+    transform:rotate(-45deg);transition:transform .15s;flex-shrink:0;margin-right:2px}
+  details.resumen-sec[open]>summary::before{transform:rotate(45deg)}
+  details.resumen-sec>summary:hover{color:var(--accent-2)}
+  .resumen-sec-body{padding-top:4px}
+  /* Brokers Competition */
+  .resumen-brk table.resumen-table{table-layout:auto;font-size:10.5px}
+  .resumen-brk table.resumen-table th,.resumen-brk table.resumen-table td{padding:5px 7px;white-space:nowrap;overflow-wrap:normal;word-break:normal;text-align:right}
+  .resumen-brk table.resumen-table th:first-child,.resumen-brk table.resumen-table td:first-child{text-align:left}
+  .resumen-brk table.resumen-table th.brk-citius,.resumen-brk table.resumen-table td.brk-citius{background:rgba(240,179,35,.14)}
+  .resumen-brk table.resumen-table thead th.brk-citius{background:var(--accent-2)}
+  .resumen-brk .brk-n{color:var(--muted);font-size:.9em;margin-left:4px}
+  .resumen-brk .brk-pct{display:block;color:var(--muted);font-size:.88em;margin-top:1px}
+  .resumen-brk .brk-zero{color:#c3c8cf}
+  .resumen-brk-chart{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+  .resumen-brk-chart svg{width:100%;height:auto;display:block;overflow:visible}
+  .resumen-brk-chart text{font-family:inherit}
   .resumen-usage-chart{display:grid;grid-template-columns:34px 1fr;grid-template-rows:200px 22px;column-gap:8px}
   .resumen-usage-yaxis{grid-column:1;grid-row:1;position:relative}
   .resumen-usage-yaxis span{position:absolute;right:4px;transform:translateY(-50%);font-size:9.5px;
@@ -8501,6 +8521,126 @@ function resumenComplianceByYearTableHtml(title, subtitle, ent, dateKey){
   const colgroupHtml=resumenColgroupHtml(years.length+1);
   return `<div class="resumen-block"><h4 class="resumen-subtitle">${escapeHtml(title)}</h4>${subtitle?`<p class="resumen-block-note">${escapeHtml(subtitle)}</p>`:""}<div class="resumen-scroll"><table class="resumen-table">${colgroupHtml}<thead><tr><th>Market</th>${years.map(y=>`<th>${y}</th>`).join("")}<th>Total</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
+/* ==== Brokers Competition (pedido de Jorge, 2026-12-22; referencia "Consolidado Transactions-BROKERS Comp") ====
+   Transacciones "Absorption Type" = Gross, fechadas en el año del selector, con los filtros de Market/Submarket
+   de KPI's. TENANT_REP_BROKER es texto libre: se agrupa por casa de brokerage con RESUMEN_BROKER_COLS (mismo
+   orden que el PDF de referencia); lo que no coincide con ninguna va a "Others" y el vacío a "Not captured"
+   (columna que solo aparece si hay alguno). Filas = mercados, columnas = brokers. */
+const RESUMEN_BROKER_COLS=[
+  {key:"Citius AG",re:/^citius\b/i,house:true},{key:"CBRE",re:/^cbre\b/i,house:true},{key:"Newmark",re:/^newmark\b/i,house:true},
+  {key:"Select",re:/^select\b/i,house:true},{key:"Colliers",re:/^colliers\b/i,house:true},
+  {key:"C&W",re:/^(c\s*&\s*w|cushman)/i,house:true},{key:"NAI",re:/^nai\b/i,house:true},{key:"JLL",re:/^(jll|jones\s*lang)/i,house:true},
+  {key:"Coldwell",re:/^coldwell\b/i,house:true},{key:"Direct",re:/^direct[oa]?$/i},{key:"Confidential",re:/^confidencial$|^confidential$/i},
+  {key:"TBC",re:/^(tbc|tbd)$/i},{key:"Others",re:null},{key:"Not captured",re:null}
+];
+function resumenBrokerCol(v){
+  const t=String(v==null?"":v).trim();
+  if(!t) return "Not captured";
+  const c=RESUMEN_BROKER_COLS.find(c=>c.re&&c.re.test(t));
+  return c?c.key:"Others";
+}
+function resumenBrokerData(){
+  const yearStart=`${resumenYear}-01-01`, yearEnd=`${resumenYear}-12-31`;
+  const rows=(state.TRANSACCIONES||[]).filter(r=>resumenMarketMatches(r,"TRANSACCIONES")&&ciEq(r.ABSORPTION_TYPE,"Gross")&&r.TRANSACTION_DATE>=yearStart&&r.TRANSACTION_DATE<=yearEnd);
+  const byMk=new Map(), colTot={}, colN={};
+  rows.forEach(r=>{
+    const mk=String(r.MARKET||"").trim()||"(No market)";
+    const col=resumenBrokerCol(r.TENANT_REP_BROKER);
+    const a=resumenAreaVal(areaValueInSF(r,"TRANSACTION_AREA"));
+    if(!byMk.has(mk)) byMk.set(mk,{area:{},n:{},total:0,count:0});
+    const m=byMk.get(mk);
+    m.area[col]=(m.area[col]||0)+a; m.n[col]=(m.n[col]||0)+1; m.total+=a; m.count++;
+    colTot[col]=(colTot[col]||0)+a; colN[col]=(colN[col]||0)+1;
+  });
+  const cols=RESUMEN_BROKER_COLS.filter(c=>c.key!=="Not captured"||colN["Not captured"]);
+  const markets=[...byMk.keys()].sort((a,b)=>a.localeCompare(b));
+  const grand=Object.values(colTot).reduce((a,b)=>a+b,0), grandN=rows.length;
+  return {cols, markets, byMk, colTot, colN, grand, grandN};
+}
+function resumenBrokerColor(key, i){
+  if(key==="Citius AG") return "#f0b323";
+  if(key==="Direct") return "#9a9fa6";
+  if(key==="Others") return "#4f555c";
+  if(key==="Not captured") return "#d9dce0";
+  return ["#c4c8cd","#a9aeb4","#b8bcc1","#8e949b","#cfd2d6","#7d838a","#b1b5ba","#969ba1","#bfc3c8"][i%9];
+}
+function resumenBrokerTableHtml(d){
+  const fmt=v=>Math.round(v).toLocaleString("en-US"), u=resumenAreaUnitLabel();
+  const pct=(v,t)=>t>0?Math.round(v/t*100)+"%":"0%";
+  const cls=c=>c.key==="Citius AG"?' class="brk-citius"':"";
+  const head=`<tr><th>Market</th>${d.cols.map(c=>`<th${cls(c)}>${escapeHtml(c.key)}</th>`).join("")}<th>Total (${escapeHtml(u)})</th><th>#</th></tr>`;
+  const body=d.markets.map(mk=>{
+    const m=d.byMk.get(mk);
+    return `<tr><td><b>${escapeHtml(mk)}</b></td>${d.cols.map(c=>{
+      const a=m.area[c.key]||0, n=m.n[c.key]||0;
+      if(!n) return `<td${cls(c)}><span class="brk-zero">0</span></td>`;
+      return `<td${cls(c)}>${fmt(a)}<span class="brk-n">${n}</span><span class="brk-pct">${pct(a,m.total)}</span></td>`;
+    }).join("")}<td><b>${fmt(m.total)}</b></td><td><b>${m.count}</b></td></tr>`;
+  }).join("");
+  const tot=`<tr class="resumen-total-row"><td>Total</td>${d.cols.map(c=>{ const a=d.colTot[c.key]||0, n=d.colN[c.key]||0;
+      if(!n) return `<td${cls(c)}><span class="brk-zero">0</span></td>`;
+      return `<td${cls(c)}>${fmt(a)}<span class="brk-n">${n}</span><span class="brk-pct">${pct(a,d.grand)}</span></td>`; }).join("")}<td>${fmt(d.grand)}</td><td>${d.grandN}</td></tr>`;
+  return `<div class="resumen-scroll"><table class="resumen-table"><thead>${head}</thead><tbody>${body}${tot}</tbody></table></div>`;
+}
+// Dona: participación por área SOLO entre casas de brokerage (sin Direct/Confidential/TBC/Others), como el PDF.
+function resumenBrokerDonutHtml(d){
+  const houses=d.cols.filter(c=>c.house).map((c,i)=>({key:c.key,v:d.colTot[c.key]||0,color:resumenBrokerColor(c.key,i)})).filter(x=>x.v>0);
+  const tot=houses.reduce((a,b)=>a+b.v,0);
+  const title=`<h4 class="resumen-subtitle">Brokerage Houses Share (${escapeHtml(resumenAreaUnitLabel())})${resumenBlockHelpIconHtml("Brokerage Houses Share","Share of Transaction Area among brokerage houses only (Direct, Confidential, TBC, Others and Not captured are left out).")}</h4>`;
+  if(!tot) return `<div class="resumen-brk-chart">${title}<p class="muted">No data.</p></div>`;
+  const cx=240,cy=128,R=92,r=56; let a0=-Math.PI/2, arcs="", labels="";
+  houses.forEach(h=>{
+    const ang=h.v/tot*Math.PI*2, a1=a0+ang, large=ang>Math.PI?1:0;
+    const p=(rad,a)=>[cx+rad*Math.cos(a), cy+rad*Math.sin(a)];
+    const [x0,y0]=p(R,a0),[x1,y1]=p(R,a1),[x2,y2]=p(r,a1),[x3,y3]=p(r,a0);
+    const path=houses.length===1?`M${cx-R},${cy}a${R},${R} 0 1,0 ${2*R},0a${R},${R} 0 1,0 ${-2*R},0M${cx-r},${cy}a${r},${r} 0 1,1 ${2*r},0a${r},${r} 0 1,1 ${-2*r},0`
+      :`M${x0},${y0}A${R},${R} 0 ${large},1 ${x1},${y1}L${x2},${y2}A${r},${r} 0 ${large},0 ${x3},${y3}Z`;
+    arcs+=`<path d="${path}" fill="${h.color}" stroke="#fff" stroke-width="1.5" fill-rule="evenodd"><title>${escapeHtml(h.key)}: ${Math.round(h.v).toLocaleString("en-US")} (${(h.v/tot*100).toFixed(1)}%)</title></path>`;
+    const mid=a0+ang/2, [lx,ly]=p(R+14,mid), right=Math.cos(mid)>=0;
+    if(h.v/tot>=0.02) labels+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="11" text-anchor="${right?"start":"end"}" dominant-baseline="middle" fill="#1f2733"><tspan font-weight="700">${escapeHtml(h.key)}</tspan> ${Math.round(h.v/tot*100)}%</text>`;
+    a0=a1;
+  });
+  return `<div class="resumen-brk-chart">${title}<svg viewBox="0 0 480 256">${arcs}${labels}</svg></div>`;
+}
+// Barras verticales por broker (todas las columnas). Línea punteada = valor de Citius AG (como el PDF).
+function resumenBrokerBarsHtml(d, title, help, valueOf){
+  const items=d.cols.map((c,i)=>({key:c.key,v:valueOf(c.key),color:resumenBrokerColor(c.key,i)}));
+  const max=Math.max(1,...items.map(x=>x.v));
+  const W=480,H=256,L=46,B=60,T=16, plotH=H-B-T, plotW=W-L-8, bw=plotW/items.length;
+  const nice=v=>{ const e=Math.pow(10,Math.floor(Math.log10(v))); const f=v/e; return (f<=1?1:f<=2?2:f<=5?5:10)*e; };
+  const step=nice(max/4), top=Math.ceil(max/step)*step;
+  const y=v=>T+plotH-(v/top)*plotH;
+  const short=v=>v>=1e6?(v/1e6).toFixed(v>=1e7?0:1)+"M":v>=1e3?Math.round(v/1e3)+"K":String(Math.round(v));
+  let grid="";
+  for(let g=0; g<=top+1e-9; g+=step) grid+=`<line x1="${L}" x2="${W-8}" y1="${y(g)}" y2="${y(g)}" stroke="#e3e6ea" stroke-dasharray="3 3"/><text x="${L-5}" y="${y(g)+3}" font-size="9" text-anchor="end" fill="#6b7480">${short(g)}</text>`;
+  const bars=items.map((it,i)=>{
+    const x=L+i*bw+bw*0.18, w=bw*0.64, yy=y(it.v);
+    return `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${w.toFixed(1)}" height="${(T+plotH-yy).toFixed(1)}" rx="3" fill="${it.color}"><title>${escapeHtml(it.key)}: ${Math.round(it.v).toLocaleString("en-US")}</title></rect>`
+      +`<text x="${(x+w/2).toFixed(1)}" y="${(yy-4).toFixed(1)}" font-size="10" text-anchor="middle" fill="#1f2733">${short(it.v)}</text>`
+      +`<text transform="translate(${(x+w/2).toFixed(1)},${T+plotH+10}) rotate(-40)" font-size="10" text-anchor="end" fill="#1f2733">${escapeHtml(it.key)}</text>`;
+  }).join("");
+  const cit=valueOf("Citius AG");
+  const ref=cit>0?`<line x1="${L}" x2="${W-8}" y1="${y(cit)}" y2="${y(cit)}" stroke="#f0b323" stroke-width="1.3" stroke-dasharray="5 4"><title>Citius AG: ${Math.round(cit).toLocaleString("en-US")}</title></line>`:"";
+  return `<div class="resumen-brk-chart"><h4 class="resumen-subtitle">${escapeHtml(title)}${resumenBlockHelpIconHtml(title,help)}</h4><svg viewBox="0 0 ${W} ${H}">${grid}<line x1="${L}" x2="${L}" y1="${T}" y2="${T+plotH}" stroke="#c9ced4"/>${bars}${ref}</svg></div>`;
+}
+function resumenBrokersSectionHtml(){
+  const d=resumenBrokerData();
+  const note=`<p class="resumen-block-note">Transactions with "Absorption Type" = "Gross" dated within ${escapeHtml(String(resumenYear))}, by "Tenant Rep Broker" (rows = Market). Each cell: area (${escapeHtml(resumenAreaUnitLabel())}), number of transactions and % of the market's total; the Total row shows each broker's % of the grand total. Tenant Rep Broker names not matching a listed brokerage house go to "Others".</p>`;
+  if(!d.grandN) return `<div class="resumen-brk">${note}<p class="muted">No Gross transactions for this year/filter.</p></div>`;
+  return `<div class="resumen-brk">${note}<div class="resumen-row-full">${resumenBrokerTableHtml(d)}</div>
+    <div class="resumen-row-3">${resumenBrokerDonutHtml(d)}
+      ${resumenBrokerBarsHtml(d, `Transaction Area (${resumenAreaUnitLabel()})`, "Sum of Transaction Area by Tenant Rep Broker. Dashed line = Citius AG.", k=>d.colTot[k]||0)}
+      ${resumenBrokerBarsHtml(d, "Number of Completed Transactions", "Number of Gross transactions by Tenant Rep Broker. Dashed line = Citius AG.", k=>d.colN[k]||0)}</div></div>`;
+}
+/* Secciones colapsables de KPI's: cerradas por defecto; las que el usuario abre se recuerdan mientras la página
+   siga abierta (renderResumenView reconstruye todo el HTML con cada filtro). */
+let resumenOpenSecs=new Set();
+function resumenSec(id, title, body){
+  return `<details class="resumen-sec" data-sec="${id}"${resumenOpenSecs.has(id)?" open":""}><summary class="resumen-section-title">${title}</summary><div class="resumen-sec-body">${body}</div></details>`;
+}
+function resumenBindSecs(root){
+  root.querySelectorAll("details.resumen-sec").forEach(d=>d.addEventListener("toggle",()=>{ const id=d.dataset.sec; if(d.open) resumenOpenSecs.add(id); else resumenOpenSecs.delete(id); }));
+}
 function resumenRowsOf3(blocks){
   let html="";
   for(let i=0;i<blocks.length;i+=3){
@@ -9114,44 +9254,34 @@ function renderResumenView(){
   // v8.43.x, pedido explícito del usuario: KPI's dividido por tipo (selector "Type" del header). Industrial
   // Buildings = todo lo de siempre (KPIs, absorción, transacciones, inventario) + Compliance/Data Quality de
   // Buildings y Transactions; Parks/Land = su Compliance/Data Quality; Offices = Offices + Spaces.
-  const kpiTypeSectionsHtml = scopeType==="parks" ? `
-    <h3 class="resumen-section-title">Compliance</h3>
-    ${resumenRowsOf3([complianceHtmlParks])}
-    <h3 class="resumen-section-title">Data Quality</h3>
-    <div class="resumen-row-full">${resumenDataQualityTableHtml("Industrial Parks","PARKS")}</div>`
-  : scopeType==="land" ? `
-    <h3 class="resumen-section-title">Compliance</h3>
-    ${resumenRowsOf3([complianceHtmlLand])}
-    <h3 class="resumen-section-title">Data Quality</h3>
-    <div class="resumen-row-full">${resumenDataQualityTableHtml("Land","LAND")}</div>`
-  : scopeType==="offices" ? `
-    <h3 class="resumen-section-title">Compliance</h3>
-    ${resumenRowsOf3([complianceHtmlOffices, complianceHtmlSpaces])}
-    <h3 class="resumen-section-title">Data Quality</h3>
-    <div class="resumen-row-full">${resumenDataQualityTableHtml("Offices","OFICINAS")}</div>
-    <div class="resumen-row-full">${resumenDataQualityTableHtml("Spaces","SPACES")}</div>`
+  const kpiTypeSectionsHtml = scopeType==="parks" ?
+      resumenSec("parks_compliance","Compliance", resumenRowsOf3([complianceHtmlParks]))
+    + resumenSec("parks_dq","Data Quality", `<div class="resumen-row-full">${resumenDataQualityTableHtml("Industrial Parks","PARKS")}</div>`)
+  : scopeType==="land" ?
+      resumenSec("land_compliance","Compliance", resumenRowsOf3([complianceHtmlLand]))
+    + resumenSec("land_dq","Data Quality", `<div class="resumen-row-full">${resumenDataQualityTableHtml("Land","LAND")}</div>`)
+  : scopeType==="offices" ?
+      resumenSec("off_compliance","Compliance", resumenRowsOf3([complianceHtmlOffices, complianceHtmlSpaces]))
+    + resumenSec("off_dq","Data Quality", `<div class="resumen-row-full">${resumenDataQualityTableHtml("Offices","OFICINAS")}</div>
+    <div class="resumen-row-full">${resumenDataQualityTableHtml("Spaces","SPACES")}</div>`)
   : `
     <div class="resumen-kpi-outer">
       <div class="resumen-kpi-grid">${kpiHtml}</div>
       ${donutHtml}
-    </div>
-    <h3 class="resumen-section-title">Absorption (${resumenYear})</h3>
-    ${resumenRowsOf3([grossHtml, negativeHtml, netHtml])}
-    <h3 class="resumen-section-title">Completed Transactions (${resumenYear})</h3>
-    ${resumenRowsOf3([txQuarterHtml, txBucketHtml, txBuildingTypeHtml, txDealTypeHtml])}
-    <h3 class="resumen-section-title">Available Inventory</h3>
-    ${resumenRowsOf3([availHtml, availClassHtml, availBucketHtml, availStatusHtml, availGenHtml])}
-    <h3 class="resumen-section-title">Compliance</h3>
-    ${resumenRowsOf3([complianceHtmlProp])}
-    <div class="resumen-row-full">${complianceHtmlTx}</div>
-    <h3 class="resumen-section-title">Data Quality</h3>
-    <div class="resumen-row-full">${resumenDataQualityTableHtml("Industrial Buildings","PROPIEDADES")}</div>
-    <div class="resumen-row-full">${resumenDataQualityTableHtml("Transactions","TRANSACCIONES")}</div>`;
+    </div>`
+    + resumenSec("absorption",`Absorption (${resumenYear})`, resumenRowsOf3([grossHtml, negativeHtml, netHtml]))
+    + resumenSec("completed_tx",`Completed Transactions (${resumenYear})`, resumenRowsOf3([txQuarterHtml, txBucketHtml, txBuildingTypeHtml, txDealTypeHtml]))
+    + resumenSec("brokers",`Brokers Competition (${resumenYear})`, resumenBrokersSectionHtml())
+    + resumenSec("avail_inventory","Available Inventory", resumenRowsOf3([availHtml, availClassHtml, availBucketHtml, availStatusHtml, availGenHtml]))
+    + resumenSec("ind_compliance","Compliance", `${resumenRowsOf3([complianceHtmlProp])}
+    <div class="resumen-row-full">${complianceHtmlTx}</div>`)
+    + resumenSec("ind_dq","Data Quality", `<div class="resumen-row-full">${resumenDataQualityTableHtml("Industrial Buildings","PROPIEDADES")}</div>
+    <div class="resumen-row-full">${resumenDataQualityTableHtml("Transactions","TRANSACCIONES")}</div>`);
   el.innerHTML = resumenSection==="market_report" ? renderMarketReportHtml() : `
     ${kpiTypeSectionsHtml}
+    ${resumenSec("tool_usage","Tool Usage", `
     <div class="resumen-usage-header">
       <div>
-        <h3 class="resumen-section-title" style="margin-top:0">Tool Usage</h3>
         <p class="resumen-block-note">Records modified per day (Properties, Parks, Transactions, Land, Offices and Spaces), based on each record's Last Modified date — ${usageTotal} record(s) modified in the last ${resumenUsageDays} days${resumenUsageDoc?` in "${escapeHtml(resumenUsageDoc)}"`:""}.</p>
       </div>
       <div class="resumen-header-controls">
@@ -9165,8 +9295,9 @@ function renderResumenView(){
         </div>
       </div>
     </div>
-    ${resumenUsageChartHtml(usageData)}
+    ${resumenUsageChartHtml(usageData)}`)}
   `;
+  resumenBindSecs(el);
   document.getElementById("resumenUnitSelect").onchange=function(){ resumenUnit=this.value; renderResumenView(); };
   const kpiTypeSel=document.getElementById("resumenKpiTypeSelect");
   if(kpiTypeSel) kpiTypeSel.onchange=function(){ resumenKpiType=this.value; renderResumenView(); };

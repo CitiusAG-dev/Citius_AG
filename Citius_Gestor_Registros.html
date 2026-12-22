@@ -2510,7 +2510,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         <span class="nav-label">Settings</span>
         <span class="cfg-dot" id="cfgDot"></span>
       </button>
-      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.45.0</div>
+      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.46.0</div>
       <div class="fx-rate" id="fxRateLabel" onclick="selectConfigSection('fx')"></div>
     </nav>
   </aside>
@@ -5686,6 +5686,10 @@ function renderConfigSections(){
    con cada cambio que se sube (mismo hábito que ya existe de subir `.app-version` en el pie del menú) — no
    hay forma de generarla sola a partir de los comentarios, son audiencias/nivel de detalle distintos. */
 const RELEASE_NOTES=[
+  {version:"8.46.0", date:"2026-12-22", items:[
+    "Summary > KPI's (Industrial Buildings): new section \"Brokers Competition\" — Gross transactions of the selected year by Market (rows) and Tenant Rep Broker (columns: Citius AG, CBRE, Newmark, Select, Colliers, C&W, NAI, JLL, Coldwell, Direct, Confidential, TBC, Others and, if any, Not captured). Each cell shows area, number of transactions and % of the market's total. Below: a donut with the share among brokerage houses and bar charts of area and number of transactions by broker (dashed line = Citius AG), with tooltips on hover. Follows the Market, Submarket and Units filters.",
+    "Summary > KPI's: every section (Absorption, Completed Transactions, Brokers Competition, Available Inventory, Compliance, Data Quality, Tool Usage) can now be expanded/collapsed by clicking its title; all start collapsed."
+  ]},
   {version:"8.45.0", date:"2026-12-17", items:[
     "Settings > Odoo Migration now also exports Land (after Parks and Buildings; in Odoo: Properties > Land > ⚙ > Import Lands). Mapping Code, Name, Region, State, Market and Submarket are required; an empty Region/State is taken from the location catalog (Market/Submarket). Catalog fields go as list IDs, values Odoo wouldn't accept (outside a list, without unit, not a number) go empty with a warning, and \"*Pendiente*\" in Contact/Source goes empty.",
     "Odoo Migration: polygons saved as a plain geometry ({\"type\":\"Polygon\",…}) are now sent as a GeoJSON Feature instead of going empty with the warning \"GeoJSON is not a valid Feature with geometry\" (Odoo only reads the Feature format).",

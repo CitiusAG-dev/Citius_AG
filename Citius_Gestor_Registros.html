@@ -1593,6 +1593,32 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   /* Mismo fix: con la hoja a alto fijo, la tabla de "Space information" (10 renglones) ya no cabía en su
      mitad de la grilla con 7px de padding por renglón -- baja a 4px (la letra se queda en 15px). */
   .office-detail-page .office-detail-row{padding:4px 0}
+  /* Hoja "Tabla" (Espacios Propuestos) */
+  .office-table-page .otbl-wrap{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;margin:0 -30px}
+  .otbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px;color:#55595e}
+  .otbl col.otbl-labelcol{width:24%}
+  .otbl th,.otbl td{background:transparent;text-transform:none;letter-spacing:0;font-size:12.5px;border-top:none;border-bottom:none;border-right:none;white-space:normal}
+  .otbl th{text-align:left;font-weight:700;padding:2px 8px 2px 5.2%;color:#55595e;line-height:1.15}
+  .otbl td{text-align:center;padding:2px 6px;border-left:1px solid #dfe1e4;overflow-wrap:break-word;line-height:1.25;font-weight:400}
+  .otbl tbody tr{border-top:1px solid #e3e5e8}
+  .otbl tbody tr:nth-child(even):not(.otbl-hl):not(.otbl-price):not(.otbl-total){background:#f6f7f8}
+  .otbl tr.otbl-photos td{border-left:none;padding:0 2px 6px;vertical-align:bottom;text-align:left}
+  .otbl tr.otbl-photos th{border:none}
+  .otbl .otbl-num{font-family:'Dala Moa',Georgia,serif;color:var(--accent);font-size:26px;line-height:1;margin:0 0 6px 2px}
+  .otbl .otbl-photo{aspect-ratio:600/405;border:none}
+  .otbl tr.otbl-last td{display:table-cell;line-height:1.2}
+  .otbl tr.otbl-last td{overflow:hidden}
+  .otbl .otbl-clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .otbl tr.otbl-name td{font-weight:700;font-size:14px;color:#55595e}
+  .otbl tbody th{border-left:none}
+  .otbl tr.otbl-hl{background:#f0b84f}
+  .otbl tr.otbl-hl th,.otbl tr.otbl-hl td{color:#4a3a12;font-weight:700}
+  .otbl tr.otbl-price{background:#d6d8db}
+  .otbl tr.otbl-total{background:#6b6f74}
+  .otbl tr.otbl-total th,.otbl tr.otbl-total td{color:#fff;font-weight:700;text-transform:uppercase}
+  .otbl tr.otbl-gap td,.otbl tr.otbl-gap th{height:14px;padding:0}
+  .otbl tr.otbl-last{border-bottom:1px solid #e3e5e8}
+  .otbl td.otbl-empty{border-left:none;background:#fff}
   .map-pin{background:#e03131;width:26px;height:26px;border-radius:50% 50% 50% 0;border:2px solid #fff;
            transform:rotate(-45deg);box-shadow:0 2px 5px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
   .map-pin a{transform:rotate(45deg);color:#fff;font-weight:700;font-size:11px;font-family:'Unitext',sans-serif;text-decoration:none}
@@ -2698,9 +2724,9 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
           <div class="pres-design-panel" id="officePresDesignPanel">
             <label><input type="checkbox" id="officePresShowCover"> Cover</label>
             <label><input type="checkbox" id="officePresShowMap"> Map</label>
+            <label><input type="checkbox" id="officePresShowTable"> Table</label>
             <label><input type="checkbox" id="officePresShowOptions"> Options</label>
             <label><input type="checkbox" id="officePresShowClosing"> Closing</label>
-            <label style="border-top:1px solid var(--line);padding-top:10px" title="Asking price shows the sale price and the rentable area is labeled as saleable"><input type="checkbox" id="officePresShowSale"> For sale</label>
           </div>
         </div>
         <!-- v4.2.1, pedido explícito del usuario: control de unidades (Métrico/Imperial), mismo patrón que
@@ -2717,6 +2743,15 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         <!-- v4.4.0, pedido explícito del usuario: control de idioma EN/ES — solo cambia el texto mostrado
              (etiquetas fijas de la página de Opción + valores de listas vía listTranslationsEs), nunca los
              datos capturados (que siguen siendo 100% inglés, ver officePresTranslateValue/Multi en el JS). -->
+        <!-- Renta/Venta (pedido de Jorge, 2026-12-23): Venta cambia Precio de renta -> Precio de venta y Área neta
+             rentable -> Área neta vendible (ver officeDeckSpaceInfoRows y la hoja Tabla). -->
+        <div class="unit-view-select" title="Lease: asking rent per month. Sale: asking sale price and net saleable area">
+          <label for="officePresDealSelect">Type</label>
+          <select id="officePresDealSelect">
+            <option value="lease">Lease</option>
+            <option value="sale">Sale</option>
+          </select>
+        </div>
         <div class="unit-view-select" title="Language the presentation is generated in">
           <label for="officePresLangSelect">Language</label>
           <select id="officePresLangSelect">
@@ -16768,11 +16803,11 @@ function officeDeckSpaceInfoRows(opt, unitPref){
   const proposedUsableSF=officeProposedAreaSF(opt, "usable");
   const proposedSpots=officeProposedParkingSpots(opt);
   return [
-    {cell:"nra", label:forSale?{en:`Net saleable area (${u})`,es:`Área neta vendible (${u})`}:{en:`Net rentable area (${u})`,es:`Área neta rentable (${u})`},
+    {k:"nra", cell:"nra", label:forSale?{en:`Net saleable area (${u})`,es:`Área neta vendible (${u})`}:{en:`Net rentable area (${u})`,es:`Área neta rentable (${u})`},
      value: officeDeckAreaText(proposedSF!=null?proposedSF:sumSpacesAreaSF(recs,"NET_LEASABLE_AREA_VALUE"), unitPref, false)},
-    {cell:"nua", label:{en:`Net usable area (${u})`,es:`Área neta útil (${u})`},
+    {k:"nua", cell:"nua", label:{en:`Net usable area (${u})`,es:`Área neta útil (${u})`},
      value: officeDeckAreaText(proposedUsableSF!=null?proposedUsableSF:sumSpacesAreaSF(recs,"NET_USEABLE_AREA_VALUE"), unitPref, false)},
-    {label:{en:"Delivery condition",es:"Condición de entrega"},
+    {k:"cond", label:{en:"Delivery condition",es:"Condición de entrega"},
      value: officeDeckPlainFmt(officeDeckSentenceCase(officePresTranslateValue("CONDITION", primary&&primary.CONDITION)))},
     // v4.4.10, pedido explícito del usuario: cada piso ahora muestra su propia área entre paréntesis
     // (ej. "Nivel 7 (500), Nivel 8 (300)") — ver officeDeckFloorsWithArea(), ya no reusa
@@ -16781,29 +16816,29 @@ function officeDeckSpaceInfoRows(opt, unitPref){
     // una sola vez, en vez de repetirse en cada piso — mismo criterio que las demás filas de área.
     // Pedido explícito del usuario: la etiqueta queda solo "Floor"/"Nivel", sin "(s)"/"(es)" ni la unidad --
     // por eso officeDeckFloorsWithArea() vuelve a poner la unidad junto al área de cada piso (Opción agrupada).
-    {label:{en:"Floor",es:"Nivel"}, value: officeDeckFloorsWithArea(recs, unitPref)||"—"},
+    {k:"floor", label:{en:"Floor",es:"Nivel"}, value: officeDeckFloorsWithArea(recs, unitPref)||"—"},
     // Pedido explícito del usuario: Parking ratio se captura en m² por cajón — en la vista Imperial se convierte
     // a SF por cajón (antes se mostraba el número en m² tal cual). La unidad va en la etiqueta, igual que las
     // filas de área.
-    {label:{en:`Parking ratio (${u}/space)`,es:`Radio de estacionamiento (${u}/cajón)`},
+    {k:"ratio", label:{en:`Parking ratio (${u}/space)`,es:`Radio de estacionamiento (${u}/cajón)`},
      value: officeDeckParkingRatioText(office, unitPref)},
-    {cell:"parking", label:{en:"Parking spaces",es:"Cajones incluídos"},
+    {k:"spots", cell:"parking", label:{en:"Parking spaces",es:"Cajones incluídos"},
      value: officeDeckPlainFmt(proposedSpots!=null?proposedSpots:sumSpacesNumber(recs,"ASSIGNED_PARKING_SPOTS"))},
     // v8.12.x, corrección del usuario sobre el fix anterior: el campo correcto es Additional Spot Price DE
     // LA OFICINA (ADDITIONAL_SPOT_PRICE_VALUE/UNIT, ver `office` arriba), no el de Spaces -- se lee del
     // registro de Oficina, no del Space primario. Pedido explícito del usuario: vacío -> "TBC", 0 -> "No
     // disponible"/"Not available" (antes 0 se formateaba como cualquier tarifa, "US $ 0.00").
-    {label:{en:"Additional parking ($/space/month)",es:"Costo de cajón adicional ($/cajón/mes)"},
+    {k:"addl", label:{en:"Additional parking ($/space/month)",es:"Costo de cajón adicional ($/cajón/mes)"},
      value: officeDeckRateText("OFICINAS","ADDITIONAL_SPOT_PRICE_VALUE","ADDITIONAL_SPOT_PRICE_UNIT",office,unitPref,"TBC",officePresLangPref==="es"?"No disponible":"Not available")},
-    {label:{en:"Availability",es:"Disponibilidad"},
+    {k:"avail", label:{en:"Availability",es:"Disponibilidad"},
      value: officeDeckPlainFmt(officeDeckSentenceCase(officePresTranslateValue("AVAILABILITY_DELIVERY", primary&&primary.AVAILABILITY_DELIVERY)))},
     // En venta (Design > For sale): Asking Sale Price del Space en vez de Asking Rate (precio total por área, sin "/mes").
-    forSale ? {label:{en:`Asking sale price ($/${u})`,es:`Precio de venta ($/${u})`},
+    forSale ? {k:"price", label:{en:`Asking sale price ($/${u})`,es:`Precio de venta ($/${u})`},
      value: officeDeckRateText("SPACES","ASKING_SALE_PRICE_VALUE","ASKING_SALE_PRICE_UNIT",primary,unitPref)}
-    : {label:{en:`Asking price ($/${u}/month)`,es:`Precio de renta ($/${u}/mes)`},
+    : {k:"price", label:{en:`Asking price ($/${u}/month)`,es:`Precio de renta ($/${u}/mes)`},
      value: officeDeckRateText("SPACES","ASKING_RATE_VALUE","ASKING_RATE_UNIT",primary,unitPref)},
     // Pedido explícito del usuario: CAM en 0 -> "Incluido"/"Included" (el mantenimiento va incluido en la renta).
-    {label:{en:`Maintenance ($/${u}/month)`,es:`Mantenimiento ($/${u}/mes)`},
+    {k:"maint", label:{en:`Maintenance ($/${u}/month)`,es:`Mantenimiento ($/${u}/mes)`},
      value: officeDeckMaintenanceText(primary, unitPref, office)},
   ];
 }
@@ -16891,6 +16926,90 @@ function buildOfficeOptionDetailPageHtml(opt, idx){
     )}</p>
   </div>`;
 }
+/* ==== Hoja "Tabla" — Espacios Propuestos (pedido de Jorge, 2026-12-23, con imagen de referencia) ====
+   Va después del Mapa y antes de las Opciones; se activa en Design > Table. Una columna por Opción (mismo orden
+   y número que sus páginas), máximo OFFICE_TABLE_PER_PAGE por hoja (si hay más, sigue en otra hoja). Arriba de
+   cada columna, el número y la foto de fachada del edificio. Los valores salen de las MISMAS funciones que la
+   página de cada Opción (officeDeckSpaceInfoRows / officeDeckBuildingInfoRows), así que siempre coinciden.
+   Total mensual (renta) = Área neta rentable × (Precio de renta + CAM); el CAM solo se suma si es un número
+   (no 0 "Incluido" ni 0.1 "No aplica") y está en la MISMA moneda que la renta. En venta: Precio total = Área
+   neta vendible × Precio de venta. El mantenimiento de cajón no entra en el total. */
+const OFFICE_TABLE_PER_PAGE=5;
+function officeTableRateSF(rec, valueKey, unitKey){
+  const raw=Number(rec&&rec[valueKey]);
+  if(!rec || rec[valueKey]==null || rec[valueKey]==="" || !isFinite(raw)) return null;
+  const unit=String(rec[unitKey]||"").trim();
+  const conv=convertRateUnit(unit,"imperial");
+  // Unidad solo con moneda ("MXN"/"USD", como viene capturado casi todo el Asking Sale Price de Spaces): se toma
+  // como precio por m².
+  const perSF=conv ? raw*conv.factor : (/\//.test(unit) ? raw : raw*UNIT_CONVERSIONS.SF_M2.toMetric);
+  return {v: perSF, cur: /^mxn/i.test(unit)?"MXN":"USD"};
+}
+function officeTableTotalText(opt){
+  const primary=officeOptionPrimarySpace(opt);
+  const recs=officeOptionSpaceRecords(opt);
+  const forSale=!!officePresShowState.sale;
+  const proposedSF=officeProposedAreaSF(opt,"rentable");
+  const areaSF=proposedSF!=null?proposedSF:sumSpacesAreaSF(recs,"NET_LEASABLE_AREA_VALUE");
+  const price=forSale?officeTableRateSF(primary,"ASKING_SALE_PRICE_VALUE","ASKING_SALE_PRICE_UNIT"):officeTableRateSF(primary,"ASKING_RATE_VALUE","ASKING_RATE_UNIT");
+  if(!price || !(areaSF>0) || !(price.v>0)) return "—";
+  let perSF=price.v;
+  if(!forSale){
+    const cam=officeTableRateSF(primary,"COMMON_AREA_MAINTENANCE_CAM_VALUE","COMMON_AREA_MAINTENANCE_CAM_UNIT");
+    if(cam && cam.v>0 && Math.abs(Number(primary.COMMON_AREA_MAINTENANCE_CAM_VALUE)-OFFICE_DECK_CAM_NOT_APPLICABLE)>1e-9 && cam.cur===price.cur) perSF+=cam.v;
+  }
+  return (price.cur==="MXN"?"MX $":"US $")+(areaSF*perSF).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function buildOfficeTablePagesHtml(options){
+  if(!options.length) return "";
+  const t=(en,es)=>officePresLangPref==="es"?es:en;
+  const L=x=>escapeHtml(officeDeckLangText(x));
+  const lab=r=>L(officePresLangPref==="es"?r.label.es:r.label.en);
+  const noPhotoText=t("No photo","Sin foto");
+  const forSale=!!officePresShowState.sale;
+  let html="";
+  for(let start=0; start<options.length; start+=OFFICE_TABLE_PER_PAGE){
+    const chunk=options.slice(start, start+OFFICE_TABLE_PER_PAGE);
+    const cols=chunk.map((opt,j)=>{
+      const office=officeOptionOfficeRecord(opt), info=officeOptionInfo(opt);
+      const sp={}; officeDeckSpaceInfoRows(opt, officePresUnitPref).forEach(r=>{ if(r.k) sp[r.k]=r; });
+      // Amenidades al final (como la referencia): se saca de su lugar y se agrega después de Año de construcción.
+      const bl0=officeDeckBuildingInfoRows(office, officePresUnitPref), ai=bl0.findIndex(r=>r.label&&r.label.en==="Amenities");
+      const bl=ai>=0?bl0.filter((_,i)=>i!==ai).concat([bl0[ai]]):bl0;
+      return {idx:start+j, name:(office&&office.PROPERTY_NAME)||info.buildings||"", sub:(office&&office.SUBMARKET)||info.submarket||"", sp, bl, total:officeTableTotalText(opt)};
+    });
+    const anySp=cols.find(c=>c.sp.nra)||cols[0], anyBl=cols.find(c=>c.bl.length)||cols[0];
+    const row=(cls,label,vals)=>`<tr class="${cls}"><th>${label}</th>${vals.map(v=>`<td>${v}</td>`).join("")}${"<td class=\"otbl-empty\"></td>".repeat(OFFICE_TABLE_PER_PAGE-vals.length)}</tr>`;
+    const spRow=(k,cls)=>anySp.sp[k]?row(cls||"",lab(anySp.sp[k]),cols.map(c=>L(c.sp[k]?c.sp[k].value:"—"))):"";
+    const blRows=(anyBl.bl||[]).map((r,i)=>{ const last=i===anyBl.bl.length-1;
+      return row(last?"otbl-last":"",lab(r),cols.map(c=>{ const v=L(c.bl[i]?c.bl[i].value:"—"); return last?`<div class="otbl-clamp">${v}</div>`:v; })); }).join("");
+    const head=`<tr class="otbl-photos"><th></th>${cols.map(c=>`<td><div class="otbl-num">${String(c.idx+1).padStart(2,"0")}</div><div class="office-detail-photo otbl-photo" id="officeTablePhoto_${c.idx}"><div class="image-placeholder">${noPhotoText}</div></div></td>`).join("")}${"<td class=\"otbl-empty\"></td>".repeat(OFFICE_TABLE_PER_PAGE-cols.length)}</tr>`;
+    html+=`<div class="deck-page office-detail-page office-table-page">
+    <div class="office-opt-topbar"><img class="office-opt-logo" src="${DECK_LOGO_SRC}" alt="Citius AG"><div class="office-opt-titlerow"><span class="office-opt-titleline"></span><h2 class="office-opt-title">${t("Proposed Spaces","Espacios Propuestos")}</h2></div></div>
+    <div class="otbl-wrap"><table class="otbl">
+      <colgroup><col class="otbl-labelcol">${"<col>".repeat(OFFICE_TABLE_PER_PAGE)}</colgroup>
+      <thead>${head}</thead>
+      <tbody>
+        ${row("otbl-name",t("Building","Edificio"),cols.map(c=>L(c.name).toUpperCase()))}
+        ${row("",t("Submarket","Submercado"),cols.map(c=>L(c.sub||"—")))}
+        ${spRow("nra","otbl-hl")}${spRow("nua")}${spRow("cond")}${spRow("floor")}${spRow("ratio")}${spRow("spots")}${spRow("avail")}
+        ${spRow("price","otbl-price")}${forSale?"":spRow("maint")}
+        ${row("otbl-total",forSale?t("TOTAL PRICE","PRECIO TOTAL"):t("MONTHLY TOTAL","TOTAL MENSUAL"),cols.map(c=>escapeHtml(c.total)))}
+        ${row("otbl-gap","",cols.map(()=>""))}
+        ${blRows}
+      </tbody>
+    </table></div>
+    <p class="office-detail-note">${t(
+      "Note: *This information has been provided to Citius AG by developers and brokers. However, Citius AG makes no warranties or representations as to the accuracy of the data until a formal quotation.",
+      "Nota: *Esta información ha sido creada por analistas y brokers de Citius AG. Sin embargo, Citius AG no ofrece garantía en cuanto a la exactitud de los datos hasta una cotización formal."
+    )}</p>
+  </div>`;
+  }
+  return html;
+}
+function loadOfficeTablePhotos(options){
+  options.forEach((opt,idx)=>{ const office=officeOptionOfficeRecord(opt); if(office && office.MAPPING_CODE) loadDeckPhotoInto(`officeTablePhoto_${idx}`, photoFileBase(office.MAPPING_CODE,"FACHADA")); });
+}
 /* 2da página por Opción: 4 fotos. Pedido explícito del usuario — slots 1-2 SIEMPRE son Interior (1)/(2)
    del Space primario (si el grupo, el primero); slots 3-4 son Interior (3)/(4) del MISMO Space si existen,
    y si no, caen a Lobby + la 1ra foto de Amenidades del EDIFICIO ("si no tiene 4 fotos del interior sería
@@ -16969,8 +17088,9 @@ async function renderOfficePresentationView(){
     pagesEl.innerHTML=`<div class="filters-empty">You haven't built any presentation options yet.<br>Go to Spaces, check the floors you want to offer, then use "Add Group" or "Add Individually".</div>`;
     return;
   }
-  if(!officePresShowState.cover && !officePresShowState.map && !officePresShowState.options && !officePresShowState.closing){
-    pagesEl.innerHTML=`<div class="filters-empty">Check "Cover", "Map", "Options", and/or "Closing" above to see the presentation.</div>`;
+  const showTable=officePresShowState.table!==false;
+  if(!officePresShowState.cover && !officePresShowState.map && !showTable && !officePresShowState.options && !officePresShowState.closing){
+    pagesEl.innerHTML=`<div class="filters-empty">Check "Cover", "Map", "Table", "Options", and/or "Closing" above to see the presentation.</div>`;
     return;
   }
   // Agrupar 1 sola vez y reusar el mismo `grouped.ordered` para la leyenda del HTML y los pines del mapa —
@@ -16986,6 +17106,7 @@ async function renderOfficePresentationView(){
   // engancha cada foto por ese idx, ej. "officeDetailPhoto_2" — un desfase entre los 2 pondría la foto de una
   // Opción en la página de otra).
   const orderedOptions=orderedOfficePresOptions();
+  if(showTable) html+=buildOfficeTablePagesHtml(orderedOptions);
   if(officePresShowState.options){
     let lastSubmarket=null;
     orderedOptions.forEach((opt,idx)=>{
@@ -16998,6 +17119,7 @@ async function renderOfficePresentationView(){
   pagesEl.innerHTML=html;
   if(officePresShowState.map) renderOfficePresMap(officeMapGrouped.ordered);
   if(officePresShowState.options) loadOfficeOptionPages(orderedOptions);
+  if(showTable) loadOfficeTablePhotos(orderedOptions);
 }
 /* Misma lógica que buildPresPdfFilename() de Industrial (pedido explícito del usuario):
    [Cliente] [Tamaño] - [Mercado] (Iniciales de broker(s)). Oficinas no tiene "Empresa/Proyecto", así que
@@ -17077,11 +17199,14 @@ officePresShowCoverEl.onchange=()=>{ officePresShowState.cover=officePresShowCov
 officePresShowMapEl.onchange=()=>{ officePresShowState.map=officePresShowMapEl.checked; saveOfficePresShowState(); renderOfficePresentationView(); };
 officePresShowOptionsEl.onchange=()=>{ officePresShowState.options=officePresShowOptionsEl.checked; saveOfficePresShowState(); renderOfficePresentationView(); };
 officePresShowClosingEl.onchange=()=>{ officePresShowState.closing=officePresShowClosingEl.checked; saveOfficePresShowState(); renderOfficePresentationView(); };
-// Venta (pedido de Jorge, 2026-12-23): no es una hoja, solo cambia 2 filas de la tabla de información del espacio
-// (ver officeDeckSpaceInfoRows). Vive en officePresShowState para guardarse igual que las hojas.
-const officePresShowSaleEl=document.getElementById("officePresShowSale");
-officePresShowSaleEl.checked=!!officePresShowState.sale;
-officePresShowSaleEl.onchange=()=>{ officePresShowState.sale=officePresShowSaleEl.checked; saveOfficePresShowState(); renderOfficePresentationView(); };
+// Renta/Venta (pedido de Jorge, 2026-12-23): selector "Type" arriba. No es una hoja; vive en officePresShowState.sale
+// para guardarse (localStorage y Pres. Log) igual que las hojas.
+const officePresShowTableEl=document.getElementById("officePresShowTable");
+officePresShowTableEl.checked=officePresShowState.table!==false;
+officePresShowTableEl.onchange=()=>{ officePresShowState.table=officePresShowTableEl.checked; saveOfficePresShowState(); renderOfficePresentationView(); };
+const officePresDealSelectEl=document.getElementById("officePresDealSelect");
+officePresDealSelectEl.value=officePresShowState.sale?"sale":"lease";
+officePresDealSelectEl.onchange=function(){ officePresShowState.sale=this.value==="sale"; saveOfficePresShowState(); renderOfficePresentationView(); };
 document.getElementById("officePresMapViewSelect").value=presMapView.office;
 document.getElementById("officePresMapViewSelect").onchange=function(){ presMapView.office=this.value; savePresMapView("office"); renderOfficePresentationView(); };
 document.getElementById("officePresUnitSelect").value=officePresUnitPref;
@@ -18175,7 +18300,9 @@ async function editPresentationFromLog(){
     officeOptionIdSeq=Math.max(officeOptionIdSeq, Number(snap.optionIdSeq)||1);
     saveOfficePresStagingState();
     if(snap.cover){ officePresCoverInfo={...officePresCoverInfo, ...snap.cover}; saveOfficePresCoverInfo(); }
-    if(snap.show){ officePresShowState={...officePresShowState, ...snap.show}; saveOfficePresShowState(); setShowChecks("officePresShow", officePresShowState); }
+    if(snap.show){ officePresShowState={...officePresShowState, ...snap.show}; saveOfficePresShowState(); setShowChecks("officePresShow", officePresShowState);
+      document.getElementById("officePresShowTable").checked=officePresShowState.table!==false;
+      document.getElementById("officePresDealSelect").value=officePresShowState.sale?"sale":"lease"; }
     if(snap.unit){ officePresUnitPref=snap.unit; saveOfficePresUnitPref(); document.getElementById("officePresUnitSelect").value=officePresUnitPref; }
     if(snap.lang){ officePresLangPref=snap.lang; saveOfficePresLangPref(); document.getElementById("officePresLangSelect").value=officePresLangPref; }
     restoreMapView("office","officePresMapViewSelect",snap.mapView);

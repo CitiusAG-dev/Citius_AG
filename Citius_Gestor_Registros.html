@@ -2535,7 +2535,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         <span class="nav-label">Settings</span>
         <span class="cfg-dot" id="cfgDot"></span>
       </button>
-      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.46.0</div>
+      <div class="app-version" title="View release notes" onclick="openReleaseNotes()">v8.47.0</div>
       <div class="fx-rate" id="fxRateLabel" onclick="selectConfigSection('fx')"></div>
     </nav>
   </aside>
@@ -5721,6 +5721,13 @@ function renderConfigSections(){
    con cada cambio que se sube (mismo hábito que ya existe de subir `.app-version` en el pie del menú) — no
    hay forma de generarla sola a partir de los comentarios, son audiencias/nivel de detalle distintos. */
 const RELEASE_NOTES=[
+  {version:"8.47.0", date:"2026-12-23", items:[
+    "Offices presentation: new \"Table\" page (\"Proposed Spaces\"), after the map and before the options; turn it on/off in Design > Table. One column per option (same number as its pages, with the building facade photo), up to 5 per page. Rows: building, submarket, net rentable area (highlighted), net usable area, delivery condition, floor, parking ratio, parking spaces, availability, asking price, maintenance, MONTHLY TOTAL and the building information (amenities last).",
+    "Offices presentation: MONTHLY TOTAL = net rentable area × (asking rent + CAM). CAM is added only when it is a number in the same currency as the rent (not 0 \"Included\" nor 0.1 \"Not applicable\"); parking-spot maintenance is not included.",
+    "Offices presentation: new \"Type\" selector in the top bar — Lease (as before) or Sale: \"Asking price\" becomes \"Asking sale price\" and \"Net rentable area\" becomes \"Net saleable area\" (in Table, the total becomes TOTAL PRICE = area × sale price).",
+    "Offices presentation: Common Area Maintenance (CAM) captured as 0.1 shows \"Not applicable\" / \"No aplica\" (0 still shows \"Included\").",
+    "Offices presentation: the parking-spot maintenance shown next to the CAM is taken first from the Office's Maintenance Spots Price; if it is empty, the Space's spot prices are used as before."
+  ]},
   {version:"8.46.0", date:"2026-12-22", items:[
     "Summary > KPI's (Industrial Buildings): new section \"Brokers Competition\" — Gross transactions of the selected year by Market (rows) and Tenant Rep Broker (columns: Citius AG, CBRE, Newmark, Select, Colliers, C&W, NAI, JLL, Coldwell, Direct, Confidential, TBC, Others and, if any, Not captured). Each cell shows area, number of transactions and % of the market's total. Below: a donut with the share among brokerage houses and bar charts of area and number of transactions by broker (dashed line = Citius AG), with tooltips on hover. Follows the Market, Submarket and Units filters.",
     "Summary > KPI's: every section (Absorption, Completed Transactions, Brokers Competition, Available Inventory, Compliance, Data Quality, Tool Usage) can now be expanded/collapsed by clicking its title; all start collapsed."

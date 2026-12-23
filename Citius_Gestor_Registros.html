@@ -1595,10 +1595,9 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   .office-detail-page .office-detail-row{padding:4px 0}
   /* Hoja "Tabla" (Espacios Propuestos) */
   .office-table-page .otbl-wrap{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;margin:0 -30px}
-  .otbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px;color:#55595e}
-  .otbl col.otbl-labelcol{width:24%}
+  .otbl{border-collapse:collapse;table-layout:fixed;font-size:13.5px;color:#55595e;margin-left:5.2%}
   .otbl th,.otbl td{background:transparent;text-transform:none;letter-spacing:0;font-size:12.5px;border-top:none;border-bottom:none;border-right:none;white-space:normal}
-  .otbl th{text-align:left;font-weight:700;padding:2px 8px 2px 5.2%;color:#55595e;line-height:1.15}
+  .otbl th{text-align:left;font-weight:700;padding:2px 8px 2px 6px;color:#55595e;line-height:1.15}
   .otbl td{text-align:center;padding:2px 6px;border-left:1px solid #dfe1e4;overflow-wrap:break-word;line-height:1.25;font-weight:400}
   .otbl tbody tr{border-top:1px solid #e3e5e8}
   .otbl tbody tr:nth-child(even):not(.otbl-hl):not(.otbl-price):not(.otbl-total){background:#f6f7f8}
@@ -1618,7 +1617,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   .otbl tr.otbl-total th,.otbl tr.otbl-total td{color:#fff;font-weight:700;text-transform:uppercase}
   .otbl tr.otbl-gap td,.otbl tr.otbl-gap th{height:14px;padding:0}
   .otbl tr.otbl-last{border-bottom:1px solid #e3e5e8}
-  .otbl td.otbl-empty{border-left:none;background:#fff}
+
   .map-pin{background:#e03131;width:26px;height:26px;border-radius:50% 50% 50% 0;border:2px solid #fff;
            transform:rotate(-45deg);box-shadow:0 2px 5px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
   .map-pin a{transform:rotate(45deg);color:#fff;font-weight:700;font-size:11px;font-family:'Unitext',sans-serif;text-decoration:none}
@@ -16979,15 +16978,19 @@ function buildOfficeTablePagesHtml(options){
       return {idx:start+j, name:(office&&office.PROPERTY_NAME)||info.buildings||"", sub:(office&&office.SUBMARKET)||info.submarket||"", sp, bl, total:officeTableTotalText(opt)};
     });
     const anySp=cols.find(c=>c.sp.nra)||cols[0], anyBl=cols.find(c=>c.bl.length)||cols[0];
-    const row=(cls,label,vals)=>`<tr class="${cls}"><th>${label}</th>${vals.map(v=>`<td>${v}</td>`).join("")}${"<td class=\"otbl-empty\"></td>".repeat(OFFICE_TABLE_PER_PAGE-vals.length)}</tr>`;
+    const row=(cls,label,vals)=>`<tr class="${cls}"><th>${label}</th>${vals.map(v=>`<td>${v}</td>`).join("")}</tr>`;
     const spRow=(k,cls)=>anySp.sp[k]?row(cls||"",lab(anySp.sp[k]),cols.map(c=>L(c.sp[k]?c.sp[k].value:"—"))):"";
     const blRows=(anyBl.bl||[]).map((r,i)=>{ const last=i===anyBl.bl.length-1;
       return row(last?"otbl-last":"",lab(r),cols.map(c=>{ const v=L(c.bl[i]?c.bl[i].value:"—"); return last?`<div class="otbl-clamp">${v}</div>`:v; })); }).join("");
-    const head=`<tr class="otbl-photos"><th></th>${cols.map(c=>`<td><div class="otbl-num">${String(c.idx+1).padStart(2,"0")}</div><div class="office-detail-photo otbl-photo" id="officeTablePhoto_${c.idx}"><div class="image-placeholder">${noPhotoText}</div></div></td>`).join("")}${"<td class=\"otbl-empty\"></td>".repeat(OFFICE_TABLE_PER_PAGE-cols.length)}</tr>`;
+    const head=`<tr class="otbl-photos"><th></th>${cols.map(c=>`<td><div class="otbl-num">${String(c.idx+1).padStart(2,"0")}</div><div class="office-detail-photo otbl-photo" id="officeTablePhoto_${c.idx}"><div class="image-placeholder">${noPhotoText}</div></div></td>`).join("")}</tr>`;
+    // Líneas y fondos de renglón: empiezan donde empieza el texto de la etiqueta y terminan en la última columna con
+    // datos (pedido de Jorge). Cada columna mide lo mismo sin importar cuántas Opciones haya en la hoja; la tabla
+    // solo es tan ancha como sus columnas. Medidas en % del ancho de la hoja.
+    const LBL=18.8, COL=15.2, TW=LBL+COL*cols.length;
     html+=`<div class="deck-page office-detail-page office-table-page">
     <div class="office-opt-topbar"><img class="office-opt-logo" src="${DECK_LOGO_SRC}" alt="Citius AG"><div class="office-opt-titlerow"><span class="office-opt-titleline"></span><h2 class="office-opt-title">${t("Proposed Spaces","Espacios Propuestos")}</h2></div></div>
-    <div class="otbl-wrap"><table class="otbl">
-      <colgroup><col class="otbl-labelcol">${"<col>".repeat(OFFICE_TABLE_PER_PAGE)}</colgroup>
+    <div class="otbl-wrap"><table class="otbl" style="width:${TW.toFixed(3)}%">
+      <colgroup><col style="width:${(LBL/TW*100).toFixed(3)}%">${`<col style="width:${(COL/TW*100).toFixed(3)}%">`.repeat(cols.length)}</colgroup>
       <thead>${head}</thead>
       <tbody>
         ${row("otbl-name",t("Building","Edificio"),cols.map(c=>L(c.name).toUpperCase()))}
